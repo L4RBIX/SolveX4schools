@@ -1,0 +1,100 @@
+import { randomUUID } from "node:crypto";
+import { getStoreHandle } from "@schools/store";
+import { canOpen, primaryViewer } from "@schools/primary/access";
+import { checkChoice, checkOrder, type AnswerVerdict } from "@schools/primary/answers";
+import { findTask } from "@schools/primary/content";
+import { gradeInWorker } from "@schools/primary/grader/pool";
+import { recordAttempt, type AttemptRow } from "@schools/primary/store";
+import { opsLog } from "@schools/ops/counters";
+
+/**
+ * The Check button.
+ *
+ * Scratch tasks send the project as raw .sb3 bytes and are graded by running
+ * them in the grader worker; choice and order tasks send JSON `{ answer }`.
+ * The answer key never leaves the server, and every Check by a learner is a
+ * row in `primary_attempts` — passed or not, because how many tries it took is
+ * what the teacher reads.
+ *
+ * The response is the same shape for every kind:
+ *   { passed, feedback: { ru, kk? } | null, checks?: { passed, total } }
+ */
+
+export const runtime = "nodejs";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+
+export async function POST(req: Request, { params }: { params: Promise<{ taskId: string }> }) {
+  const { taskId } = await params;
+  const viewer = await primaryViewer();
+  const found = findTask(taskId);
+  if (!viewer || !found || !canOpen(viewer, found.lesson)) {
+    return Response.json({ error: "not_found" }, { status: 404 });
+  }
+  const { lesson, task } = found;
+
+  let verdict: AnswerVerdict & { checks?: { passed: number; total: number } };
+  let answer: unknown = null;
+  let sb3: Uint8Array | null = null;
+
+  if (task.kind === "scratch") {
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES) {
+      return Response.json({ error: "too_large" }, { status: 413 });
+    }
+    sb3 = new Uint8Array(await req.arrayBuffer());
+    if (sb3.byteLength === 0 || sb3.byteLength > MAX_BYTES) return Response.json({ error: "too_large" }, { status: 413 });
+
+    const result = await gradeInWorker(sb3, { scenarios: task.scenarios, checks: task.checks });
+    if (!result.ok) {
+      opsLog("primary.grader_failed", { task_id: taskId, error: result.error, detail: result.detail.slice(0, 200) });
+      // Not a judgement of the child's program, so not an attempt: nothing is recorded.
+      if (result.error === "unreadable_project") return Response.json({ error: result.error }, { status: 422 });
+      return Response.json({ error: result.error, retryable: true }, { status: 503 });
+    }
+    verdict = {
+      passed: result.passed,
+      feedback: result.firstFailure,
+      checks: { passed: result.results.filter((r) => r.passed).length, total: result.results.length },
+    };
+  } else {
+    let body: { answer?: unknown };
+    try {
+      body = (await req.json()) as { answer?: unknown };
+    } catch {
+      return Response.json({ error: "invalid_json" }, { status: 400 });
+    }
+    answer = body.answer;
+    const checked = task.kind === "choice" ? checkChoice(task, answer) : checkOrder(task, answer);
+    if (!checked) return Response.json({ error: "invalid_answer" }, { status: 400 });
+    verdict = checked;
+  }
+
+  if (viewer.mode === "learner") {
+    const row: AttemptRow = {
+      attemptId: randomUUID(),
+      userId: viewer.user.userId,
+      schoolId: viewer.placement.schoolId,
+      classId: viewer.placement.classId,
+      taskId,
+      lessonId: lesson.id,
+      objective: task.objective,
+      kind: task.kind,
+      passed: verdict.passed,
+      answer,
+      result: verdict,
+      sb3,
+    };
+    try {
+      const { sql } = await getStoreHandle();
+      await recordAttempt(sql, row);
+    } catch (err) {
+      opsLog("primary.attempt_not_recorded", {
+        task_id: taskId,
+        message: (err instanceof Error ? err.message : String(err)).slice(0, 200),
+      });
+      return Response.json({ ...verdict, recorded: false }, { status: 200 });
+    }
+  }
+
+  return Response.json({ ...verdict, recorded: viewer.mode === "learner" });
+}

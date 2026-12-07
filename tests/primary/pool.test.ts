@@ -19,4 +19,10 @@ describe("gradeInWorker", () => {
     expect(bad).toMatchObject({ ok: true, passed: false, firstFailure: { ru: "Кот не дошёл." } });
     expect(Math.abs(Date.now() - before)).toBeLessThan(15_000);
   });
+
+  it("grades a whole class pressing Check at once, none timing out in the queue", async () => {
+    const results = await Promise.all(Array.from({ length: 40 }, (_, i) => gradeInWorker(bytes(i % 2 ? 50 : 10), spec)));
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(results.filter((r) => r.ok && r.passed)).toHaveLength(20);
+  });
 });

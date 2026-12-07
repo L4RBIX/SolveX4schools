@@ -38,6 +38,16 @@ const nextConfig: NextConfig = {
    * and an in-process reducer interval both need.
    */
   serverExternalPackages: ["@electric-sql/pglite"],
+
+  /**
+   * The Scratch grader runs in a worker thread that loads two files by path at
+   * runtime (`schools/primary/grader/pool.ts`). No import points at them, so
+   * the file tracer cannot find them; without this the Check route works in
+   * `next dev` and fails with ENOENT in every deployed build.
+   */
+  outputFileTracingIncludes: {
+    "/api/primary/check/[taskId]": ["./vendor/scratch/grader-worker.cjs", "./vendor/scratch/scratch-grader-vm.cjs"],
+  },
   turbopack: {
     root: __dirname,
   },

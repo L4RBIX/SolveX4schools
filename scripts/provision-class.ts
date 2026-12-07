@@ -21,6 +21,12 @@
  *   npx tsx scripts/provision-class.ts \
  *     --school gymnasium-5 --class 9A --class-name "9А" \
  *     --teacher-name "Айгүл Серікқызы" --students 18
+ *
+ * A primary class adds `--grade 1..5` (migration 0025):
+ *
+ *   npx tsx scripts/provision-class.ts \
+ *     --school steppe --class 4a --class-name "4А" --grade 4 \
+ *     --teacher-name "Төлеген Л." --students 24
  */
 
 /**
@@ -105,6 +111,8 @@ interface Args {
   teacherName: string;
   students: number;
   dataDir: string;
+  /** Primary ICT grade 1–5 (migration 0025). Absent for a grade-9 class. */
+  grade: number | null;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -125,7 +133,15 @@ function parseArgs(argv: string[]): Args {
     teacherName: get("teacher-name", "Мұғалім"),
     students,
     dataDir: get("data-dir", process.env.LEARNING_DATA_DIR ?? ".data/learning"),
+    grade: parseGrade(get("grade", "")),
   };
+}
+
+function parseGrade(raw: string): number | null {
+  if (raw === "") return null;
+  const grade = Number(raw);
+  if (!Number.isInteger(grade) || grade < 1 || grade > 5) throw new Error("--grade must be 1, 2, 3, 4 or 5");
+  return grade;
 }
 
 /** `aidana-04` — readable aloud, unique per class, no accents to mistype. */
@@ -234,6 +250,15 @@ async function main() {
      on conflict (school_id, class_id) do update set name = excluded.name`,
     [args.school, args.classId, args.className],
   );
+
+  if (args.grade !== null) {
+    // A primary class: its learners see the Scratch lessons of this grade.
+    await db.query(
+      `insert into primary_class_grades (school_id, class_id, grade) values ($1,$2,$3)
+       on conflict (school_id, class_id) do update set grade = excluded.grade`,
+      [args.school, args.classId, args.grade],
+    );
+  }
 
   const teacherId = await account("teacher", `${args.classId.toLowerCase()}-teacher`, args.teacherName);
   await db.query(

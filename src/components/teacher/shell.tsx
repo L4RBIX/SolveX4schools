@@ -75,6 +75,8 @@ const TABS: readonly TeacherTab[] = [
   { id: "lessons", href: "/teacher/lessons", label: TL.navLessons },
   { id: "assessments", href: "/teacher/assessments", label: TL.navAssessments },
   { id: "leaderboard", href: "/teacher/leaderboard", label: TL.navLeaderboard },
+  /* Primary ICT (grades 1–5): Scratch lessons by KTP objective. */
+  { id: "primary", href: "/teacher/primary", label: { kk: "Scratch", ru: "Scratch" } },
 ];
 
 const PERIOD_LABEL: Record<TeacherPeriod, Localized> = {
