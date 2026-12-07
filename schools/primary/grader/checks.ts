@@ -1,0 +1,218 @@
+import type { Observation, SpriteSnapshot } from "./types";
+import type { SpriteStructure } from "./static";
+
+/**
+ * What a correct project must do, and what to tell a child when it does not.
+ *
+ * A check is a single, nameable requirement. Each carries its own feedback,
+ * written for a nine-year-old: what to look at, never the answer. A task
+ * passes when every check passes, and a failed attempt shows the FIRST failed
+ * check only — one thing to fix at a time.
+ *
+ * Checks never compare against a reference program. Two children can solve
+ * "walk to the star in a loop" with `repeat 4 · move 50` or `repeat 2 · move
+ * 100`, and both are right; a check says what must be true of the result and
+ * of the structure, not which blocks in which order.
+ */
+
+export type Localized = { ru: string; kk: string };
+
+/** Inclusive bounds. Either side may be omitted. */
+export interface Range {
+  min?: number;
+  max?: number;
+}
+
+interface Base {
+  feedback: Localized;
+}
+
+export type Check = Base &
+  (
+    | {
+        /** A running script uses this block (any of these blocks) at least `min` times. */
+        kind: "usesBlock";
+        opcode: string | string[];
+        sprite?: string;
+        min?: number;
+      }
+    | {
+        /** Some `inner` block sits inside an `outer` C-block (repeat, forever, if…). */
+        kind: "blockInside";
+        outer: string | string[];
+        inner: string | string[];
+        sprite?: string;
+      }
+    | {
+        /** The running scripts have at most this many blocks — "use a loop, not copies". */
+        kind: "maxBlocks";
+        max: number;
+        sprite?: string;
+      }
+    | {
+        /** A sprite with this name exists. Learners are told not to rename starter sprites. */
+        kind: "spriteExists";
+        sprite: string;
+      }
+    | { kind: "position"; scenario: string; sprite: string; x?: Range; y?: Range; at?: string }
+    | {
+        /** At some frame of the scenario, the sprite came within `radius` of the point. */
+        kind: "reached";
+        scenario: string;
+        sprite: string;
+        x: number;
+        y: number;
+        radius: number;
+      }
+    | {
+        /** The sprite's x/y changed by this much between the `from` mark (default: start) and the end. */
+        kind: "moved";
+        scenario: string;
+        sprite: string;
+        dx?: Range;
+        dy?: Range;
+        from?: string;
+      }
+    | {
+        /** The sprite said (or thought) one of these, case- and space-insensitively. */
+        kind: "said";
+        scenario: string;
+        sprite?: string;
+        text: string | string[];
+      }
+    | {
+        /** These lines were said in this order, possibly with others between. */
+        kind: "dialogue";
+        scenario: string;
+        lines: { sprite: string; text?: string }[];
+      }
+    | {
+        kind: "variable";
+        scenario: string;
+        name: string;
+        equals: number | string;
+        /** For a "this sprite only" variable. */
+        sprite?: string;
+      }
+    | { kind: "backdrop"; scenario: string; name: string }
+    | { kind: "visible"; scenario: string; sprite: string; visible: boolean }
+    | {
+        /** Pen strokes of non-zero length. */
+        kind: "penStrokes";
+        scenario: string;
+        min?: number;
+        max?: number;
+        /** The drawing ends where it started — a closed shape. */
+        closed?: boolean;
+      }
+  );
+
+export interface CheckResult {
+  index: number;
+  passed: boolean;
+  feedback: Localized;
+}
+
+const asList = (v: string | string[]) => (Array.isArray(v) ? v : [v]);
+const within = (n: number, r: Range | undefined) =>
+  !r || ((r.min === undefined || n >= r.min) && (r.max === undefined || n <= r.max));
+const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+
+function scopedBlocks(structure: SpriteStructure[], sprite?: string) {
+  const targets = sprite ? structure.filter((s) => s.name === sprite) : structure;
+  return targets.flatMap((t) => t.blocks);
+}
+
+function spriteIn(snapshot: { sprites: SpriteSnapshot[] }, name: string): SpriteSnapshot | undefined {
+  return snapshot.sprites.find((s) => s.name === name);
+}
+
+function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, Observation>): boolean {
+  if (check.kind === "usesBlock") {
+    const wanted = asList(check.opcode);
+    return scopedBlocks(structure, check.sprite).filter((b) => wanted.includes(b.opcode)).length >= (check.min ?? 1);
+  }
+  if (check.kind === "blockInside") {
+    const outer = asList(check.outer);
+    const inner = asList(check.inner);
+    return scopedBlocks(structure, check.sprite).some(
+      (b) => inner.includes(b.opcode) && b.enclosedBy.some((o) => outer.includes(o)),
+    );
+  }
+  if (check.kind === "maxBlocks") {
+    return scopedBlocks(structure, check.sprite).length <= check.max;
+  }
+  if (check.kind === "spriteExists") {
+    return structure.some((s) => !s.isStage && s.name === check.sprite);
+  }
+
+  const run = runs.get(check.scenario);
+  if (!run) throw new Error(`check refers to unknown scenario "${check.scenario}"`);
+
+  switch (check.kind) {
+    case "position": {
+      const snap = check.at ? run.snapshots.find((s) => s.label === check.at) : run.final;
+      if (!snap) throw new Error(`check refers to unknown mark "${check.at}"`);
+      const s = spriteIn(snap, check.sprite);
+      return !!s && within(s.x, check.x) && within(s.y, check.y);
+    }
+    case "reached": {
+      const trace = run.trace[check.sprite] ?? [];
+      return trace.some(([x, y]) => Math.hypot(x - check.x, y - check.y) <= check.radius);
+    }
+    case "moved": {
+      const end = spriteIn(run.final, check.sprite);
+      const fromSnap = check.from ? run.snapshots.find((s) => s.label === check.from) : run.snapshots.find((s) => s.label === "start");
+      const start = fromSnap ? spriteIn(fromSnap, check.sprite) : undefined;
+      if (!end || !start) return false;
+      return within(end.x - start.x, check.dx) && within(end.y - start.y, check.dy);
+    }
+    case "said": {
+      const texts = asList(check.text).map(norm);
+      return run.says.some((s) => (!check.sprite || s.sprite === check.sprite) && texts.includes(norm(s.text)));
+    }
+    case "dialogue": {
+      let i = 0;
+      for (const said of run.says) {
+        const line = check.lines[i];
+        if (!line) break;
+        if (said.sprite === line.sprite && (line.text === undefined || norm(said.text) === norm(line.text))) i++;
+      }
+      return i === check.lines.length;
+    }
+    case "variable": {
+      const scope = check.sprite ? spriteIn(run.final, check.sprite)?.variables : run.final.stage.variables;
+      const value = scope?.[check.name];
+      if (value === undefined) return false;
+      return typeof check.equals === "number" ? Number(value) === check.equals : norm(String(value)) === norm(check.equals);
+    }
+    case "backdrop":
+      return norm(run.final.stage.backdrop) === norm(check.name);
+    case "visible":
+      return spriteIn(run.final, check.sprite)?.visible === check.visible;
+    case "penStrokes": {
+      const strokes = run.pen.filter((s) => s.x0 !== s.x1 || s.y0 !== s.y1);
+      if (check.min !== undefined && strokes.length < check.min) return false;
+      if (check.max !== undefined && strokes.length > check.max) return false;
+      if (check.closed) {
+        if (strokes.length === 0) return false;
+        const first = strokes[0];
+        const last = strokes[strokes.length - 1];
+        return Math.hypot(last.x1 - first.x0, last.y1 - first.y0) <= 1;
+      }
+      return true;
+    }
+  }
+}
+
+export function evaluateChecks(
+  checks: Check[],
+  structure: SpriteStructure[],
+  runs: Map<string, Observation>,
+): CheckResult[] {
+  return checks.map((check, index) => ({
+    index,
+    passed: evaluate(check, structure, runs),
+    feedback: check.feedback,
+  }));
+}

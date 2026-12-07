@@ -84,3 +84,5 @@ public/cpp17/
 # The C++17 worker, compiled from src/lib/cpp17/worker.ts by
 # scripts/build-cpp-worker.mjs. Generated, never edited by hand.
 public/cpp17-worker.js
+vendor/scratch/
+public/scratch/
