@@ -16,13 +16,21 @@
  *    verified before anything is written. Not set yet — the fork is not
  *    published. Until it is, a build without (1) skips Scratch.
  *
+ * ## The asset library
+ *
+ * The editor fetches every costume, backdrop and sound from `library/` beside
+ * itself (the fork's `SolvexStorage`), never from scratch.mit.edu. The files
+ * come from `SCRATCH_LIBRARY_DIR` (default `~/solvex-primary-work/scratch-library`,
+ * filled by `mirror-scratch-library.mjs`, every file md5-verified there), plus
+ * SolveX's own lesson assets in `schools/primary/assets/` when it exists.
+ *
  * ## Skipping is not failing — unless told otherwise
  *
  * A deployment without the editor still serves every other page; the Scratch
  * lesson pages say the editor is not installed. `SCRATCH_REQUIRED=1` turns a
  * missing editor into a failed build, for the deployment that needs it.
  */
-import { cp, mkdir, rm, stat } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,6 +66,28 @@ async function fromLocal(dir) {
   console.log(`[scratch] editor and grader VM synced from ${dir}`);
 }
 
+async function syncLibrary() {
+  const dir = path.resolve(
+    process.env.SCRATCH_LIBRARY_DIR ?? path.join(process.env.HOME ?? "", "solvex-primary-work", "scratch-library"),
+  );
+  const out = path.join(PUBLIC_OUT, "library");
+  if (!(await exists(path.join(dir, "manifest.json")))) {
+    if (await exists(out)) return console.log("[scratch] using the asset library already in public/scratch/library");
+    const msg = `[scratch] no asset library at ${dir} — run scripts/mirror-scratch-library.mjs; costumes will not load`;
+    if (process.env.SCRATCH_REQUIRED === "1") throw new Error(msg);
+    return console.warn(msg);
+  }
+  const manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+  await mkdir(out, { recursive: true });
+  await cp(dir, out, { recursive: true, filter: (src) => !src.endsWith("manifest.json") });
+  const own = path.join(ROOT, "schools", "primary", "assets");
+  if (await exists(own)) await cp(own, out, { recursive: true });
+  const have = new Set(await readdir(out));
+  const missing = manifest.filter((f) => !have.has(f));
+  if (missing.length) throw new Error(`[scratch] asset library incomplete: ${missing.length} of ${manifest.length} missing`);
+  console.log(`[scratch] asset library: ${have.size} files in public/scratch/library`);
+}
+
 const local = process.env.SCRATCH_EDITOR_DIR;
 if (local) {
   await fromLocal(path.resolve(local));
@@ -70,3 +100,5 @@ if (local) {
 } else {
   console.warn("[scratch] no editor source; Scratch lessons will report the editor as not installed");
 }
+
+if (await exists(path.join(PUBLIC_OUT, "index.html"))) await syncLibrary();

@@ -35,6 +35,9 @@ public for anyone who uses it; publish the fork before the pilot.
 cd ~/solvex-scratch-editor/packages/scratch-gui && npm run build:solvex
 cd ~/solvex-scratch-editor/packages/scratch-vm && ESBUILD=~/solvex4schools-scratch/node_modules/.bin/esbuild ./.solvex/build.sh
 
+# once: mirror the Scratch asset library (1347 files, md5-verified)
+node scripts/mirror-scratch-library.mjs
+
 # copy them in (predev/prebuild do this when SCRATCH_EDITOR_DIR is set)
 SCRATCH_EDITOR_DIR=~/solvex-scratch-editor npm run scratch:sync
 npm run dev    # then /primary?grade=4 (anonymous in development = teacher preview)
@@ -59,8 +62,7 @@ never the answer, and only the first failed check is shown.
 
 - Kazakh content: UI chrome and the editor are bilingual; task texts are
   Russian only until a native speaker writes `kk` (the screen falls back to ru).
-- Library assets (cat, star, backdrops) load from `assets.scratch.mit.edu`. A
-  school network that blocks it shows broken costumes; mirror the lesson assets
-  before the pilot.
+- Production hosting of the 57 MB asset library (`public/scratch/library`) is
+  not decided: Vercel static files work but count against the deployment size.
 - `isTouchingColor` is always false in the grader; no task uses colour sensing.
 - Kid-friendly login (picture cards) is not built; grade 1–2 need it.
