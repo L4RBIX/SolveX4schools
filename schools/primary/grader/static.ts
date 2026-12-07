@@ -67,12 +67,25 @@ function blockMap(target: TargetJson): Map<string, BlockJson> {
   return map;
 }
 
-/** Ids of blocks referenced as reporters or stacks from an input. */
-function inputChildren(block: BlockJson): { id: string; isStack: boolean }[] {
-  const out: { id: string; isStack: boolean }[] = [];
+/**
+ * sb3 stores a variable or list reporter dropped into an input not as a block
+ * but as a compressed primitive, `[12, name, id]` / `[13, name, id]`, and the
+ * editor saves it that way. They are counted as the blocks they are on screen,
+ * or "use the variable, not a number" could never pass.
+ */
+const PRIMITIVE_OPCODES: Record<number, string> = { 12: "data_variable", 13: "data_listcontents" };
+
+type InputChild = { id: string; isStack: boolean } | { primitive: string; input: string };
+
+/** Blocks referenced as reporters or stacks from an input. */
+function inputChildren(block: BlockJson): InputChild[] {
+  const out: InputChild[] = [];
   for (const [name, input] of Object.entries(block.inputs)) {
     const ref = input[1];
     if (typeof ref === "string") out.push({ id: ref, isStack: name.startsWith("SUBSTACK") });
+    else if (Array.isArray(ref) && typeof ref[0] === "number" && PRIMITIVE_OPCODES[ref[0]]) {
+      out.push({ primitive: PRIMITIVE_OPCODES[ref[0]], input: name });
+    }
   }
   return out;
 }
@@ -91,7 +104,8 @@ export function analyse(project: ProjectJson): SpriteStructure[] {
         reached.add(id);
         if (!block.shadow) found.push({ id, opcode: block.opcode, enclosedBy, hat });
         for (const child of inputChildren(block)) {
-          walk(child.id, child.isStack ? [...enclosedBy, block.opcode] : enclosedBy, hat);
+          if ("primitive" in child) found.push({ id: `${id}:${child.input}`, opcode: child.primitive, enclosedBy, hat });
+          else walk(child.id, child.isStack ? [...enclosedBy, block.opcode] : enclosedBy, hat);
         }
         id = block.next;
       }

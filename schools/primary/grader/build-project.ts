@@ -73,6 +73,14 @@ export const LIBRARY_COSTUMES = {
     rotationCenterX: 240,
     rotationCenterY: 180,
   },
+  star: { name: "Star", md5: "551629f2a64c1f3703e57aaa133effa6", dataFormat: "svg", rotationCenterX: 22, rotationCenterY: 23 },
+  apple: { name: "Apple", md5: "3826a4091a33e4d26f87a2fac7cf796b", dataFormat: "svg", rotationCenterX: 31, rotationCenterY: 31 },
+  dog: { name: "Dog2-a", md5: "66b435d333f34d02d5ae49a598bcc5b3", dataFormat: "svg", rotationCenterX: 75, rotationCenterY: 75 },
+  ball: { name: "Ball-a", md5: "3c6241985b581284ec191f9d1deffde8", dataFormat: "svg", rotationCenterX: 22, rotationCenterY: 22 },
+  penguin: { name: "Penguin2-a", md5: "428772307d90f4b347d6cc3c0d8e76ef", dataFormat: "svg", rotationCenterX: 54, rotationCenterY: 61 },
+  gift: { name: "Gift-a", md5: "0fdd104de718c5fc4a65da429468bdbd", dataFormat: "svg", rotationCenterX: 33, rotationCenterY: 25 },
+  blueSky: { name: "Blue Sky", md5: "e7c147730f19d284bcd7b3f00af19bb6", dataFormat: "svg", rotationCenterX: 240, rotationCenterY: 180 },
+  woods: { name: "Woods", md5: "f3eb165d6f3fd23370f97079f2e631bf", dataFormat: "svg", rotationCenterX: 240, rotationCenterY: 180 },
 } satisfies Record<string, CostumeRef>;
 
 export interface SpriteSpec {

@@ -86,4 +86,14 @@ export const LIBRARY_SIZES: Readonly<Record<string, Size>> = {
   "0fb9be3e8397c983338cb71dc84d0b25": { width: 91.90780944824219, height: 105.20907897949219 },
   // Blank backdrop
   cd21514d0531fdffb22204e0ec5ed84a: { width: 2, height: 2 },
+  // Library sprites and backdrops the lessons use, measured from the SVG
+  // headers served by cdn.assets.scratch.mit.edu on 2026-12-07.
+  "551629f2a64c1f3703e57aaa133effa6": { width: 46.57026815414429, height: 45.66248083114624 }, // Star
+  "3826a4091a33e4d26f87a2fac7cf796b": { width: 63.215999603271484, height: 64.36821365356445 }, // Apple
+  "66b435d333f34d02d5ae49a598bcc5b3": { width: 127.96536254882812, height: 110.23504638671875 }, // Dog2-a
+  "3c6241985b581284ec191f9d1deffde8": { width: 46, height: 46 }, // Ball-a
+  "428772307d90f4b347d6cc3c0d8e76ef": { width: 109.04972806545496, height: 125.25560727688074 }, // Penguin2-a
+  "0fdd104de718c5fc4a65da429468bdbd": { width: 72.26106870174408, height: 67.25559079647064 }, // Gift-a
+  e7c147730f19d284bcd7b3f00af19bb6: { width: 480, height: 360 }, // Blue Sky
+  f3eb165d6f3fd23370f97079f2e631bf: { width: 483.406494140625, height: 363.8124694824219 }, // Woods
 };

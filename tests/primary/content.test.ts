@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { LESSONS } from "@schools/primary/content";
+import { OBJECTIVES } from "@schools/primary/content/objectives";
+import type { ScratchTask } from "@schools/primary/content/types";
+import { project } from "@schools/primary/grader/build-project";
+import { grade } from "@schools/primary/grader/grade";
+import { loadVmModule } from "@schools/primary/grader/vm-module";
+
+const vm = loadVmModule();
+const json = (spec: Parameters<typeof project>[0]) => JSON.stringify(project(spec));
+const scratchTasks = LESSONS.flatMap((l) => l.tasks.filter((t): t is ScratchTask => t.kind === "scratch"));
+
+describe("primary content holds to the KTP", () => {
+  it("has unique lesson and task ids", () => {
+    const lessonIds = LESSONS.map((l) => l.id);
+    const taskIds = LESSONS.flatMap((l) => l.tasks.map((t) => t.id));
+    expect(new Set(lessonIds).size).toBe(lessonIds.length);
+    expect(new Set(taskIds).size).toBe(taskIds.length);
+  });
+
+  for (const lesson of LESSONS) {
+    describe(lesson.id, () => {
+      it("names a lesson of its own grade and only KTP objectives", () => {
+        expect(lesson.id).toBe(`g${lesson.grade}-${lesson.ktp[0]}`);
+        for (const code of lesson.objectives) {
+          expect(OBJECTIVES.has(code), code).toBe(true);
+          expect(code.startsWith(`${lesson.grade}.`), code).toBe(true);
+        }
+      });
+
+      it("gives every task one of the lesson's objectives", () => {
+        for (const task of lesson.tasks) {
+          expect(lesson.objectives, task.id).toContain(task.objective);
+          expect(task.id.startsWith(`${lesson.id}-`), task.id).toBe(true);
+        }
+        // Each objective the lesson claims gets evidence from some task.
+        for (const code of lesson.objectives) {
+          expect(lesson.tasks.some((t) => t.objective === code), code).toBe(true);
+        }
+      });
+
+      it("has well-formed choice and order tasks", () => {
+        for (const task of lesson.tasks) {
+          if (task.kind === "choice") {
+            const ids = task.options.map((o) => o.id);
+            expect(new Set(ids).size, task.id).toBe(ids.length);
+            expect(ids, task.id).toContain(task.correct);
+          }
+          if (task.kind === "order") {
+            expect(task.steps.length, task.id).toBeGreaterThanOrEqual(3);
+            expect(new Set(task.steps.map((s) => s.id)).size, task.id).toBe(task.steps.length);
+          }
+        }
+      });
+    });
+  }
+});
+
+describe("every Scratch task grades its own programs right", () => {
+  for (const task of scratchTasks) {
+    describe(task.id, () => {
+      const spec = { scenarios: task.scenarios, checks: task.checks };
+
+      it("passes the reference", async () => {
+        const r = await grade(vm, json(task.reference), spec);
+        expect(r.ok && r.firstFailure).toBe(null);
+        expect(r).toMatchObject({ ok: true, passed: true });
+      });
+
+      it("does not pass the starter", async () => {
+        const r = await grade(vm, json(task.starter), spec);
+        expect(r).toMatchObject({ ok: true, passed: false });
+      });
+
+      it("has at least one wrong program", () => {
+        expect(task.wrong?.length ?? 0).toBeGreaterThan(0);
+      });
+
+      for (const [i, wrong] of (task.wrong ?? []).entries()) {
+        it(`fails wrong #${i + 1} with its feedback`, async () => {
+          const r = await grade(vm, json(wrong.project), spec);
+          expect(r.ok && r.passed).toBe(false);
+          expect(r.ok && r.firstFailure?.ru).toBe(wrong.feedback);
+        });
+      }
+    });
+  }
+});

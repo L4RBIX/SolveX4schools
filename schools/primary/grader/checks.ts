@@ -15,7 +15,12 @@ import type { SpriteStructure } from "./static";
  * of the structure, not which blocks in which order.
  */
 
-export type Localized = { ru: string; kk: string };
+/**
+ * Russian is required: the pilot class learns in Russian and the KTP is in
+ * Russian. Kazakh is added per text when a native speaker has written it; the
+ * screen falls back to Russian rather than showing a machine translation.
+ */
+export type Localized = { ru: string; kk?: string };
 
 /** Inclusive bounds. Either side may be omitted. */
 export interface Range {
@@ -74,11 +79,30 @@ export type Check = Base &
         from?: string;
       }
     | {
-        /** The sprite said (or thought) one of these, case- and space-insensitively. */
+        /**
+         * The sprite said (or thought) one of these. `exact` ignores case,
+         * spacing and punctuation; `number` accepts any line containing the
+         * number, so "Расстояние: 30 км" answers 30.
+         */
         kind: "said";
         scenario: string;
         sprite?: string;
         text: string | string[];
+        match?: "exact" | "number";
+        /** Must NOT have been said. */
+        absent?: boolean;
+        /** Said while the speaker stood here — "say it when you get there", not before. */
+        where?: { x?: Range; y?: Range };
+      }
+    | {
+        /** How many separate times the sprite entered a region of the stage. */
+        kind: "visits";
+        scenario: string;
+        sprite: string;
+        x?: Range;
+        y?: Range;
+        min?: number;
+        max?: number;
       }
     | {
         /** These lines were said in this order, possibly with others between. */
@@ -116,7 +140,9 @@ export interface CheckResult {
 const asList = (v: string | string[]) => (Array.isArray(v) ? v : [v]);
 const within = (n: number, r: Range | undefined) =>
   !r || ((r.min === undefined || n >= r.min) && (r.max === undefined || n <= r.max));
-const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+const norm = (s: string) =>
+  s.toLowerCase().replace(/ё/g, "е").replace(/[!?.,:;«»"'()]/g, " ").replace(/\s+/g, " ").trim();
+const numbersIn = (s: string) => (s.replace(",", ".").match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
 
 function scopedBlocks(structure: SpriteStructure[], sprite?: string) {
   const targets = sprite ? structure.filter((s) => s.name === sprite) : structure;
@@ -168,8 +194,31 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
       return within(end.x - start.x, check.dx) && within(end.y - start.y, check.dy);
     }
     case "said": {
-      const texts = asList(check.text).map(norm);
-      return run.says.some((s) => (!check.sprite || s.sprite === check.sprite) && texts.includes(norm(s.text)));
+      const texts = asList(check.text);
+      const matches = (said: string) =>
+        check.match === "number"
+          ? texts.some((t) => numbersIn(said).includes(Number(t)))
+          : texts.map(norm).includes(norm(said));
+      const placed = (s: { frame: number; sprite: string }) => {
+        if (!check.where) return true;
+        // A say on frame N happened during step N, recorded at trace[N - 1].
+        const at = run.trace[s.sprite]?.[Math.max(0, s.frame - 1)];
+        return !!at && within(at[0], check.where.x) && within(at[1], check.where.y);
+      };
+      const found = run.says.some(
+        (s) => (!check.sprite || s.sprite === check.sprite) && matches(s.text) && placed(s),
+      );
+      return check.absent ? !found : found;
+    }
+    case "visits": {
+      let visits = 0;
+      let inside = false;
+      for (const [x, y] of run.trace[check.sprite] ?? []) {
+        const now = within(x, check.x) && within(y, check.y);
+        if (now && !inside) visits++;
+        inside = now;
+      }
+      return (check.min === undefined || visits >= check.min) && (check.max === undefined || visits <= check.max);
     }
     case "dialogue": {
       let i = 0;
