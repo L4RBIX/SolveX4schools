@@ -4,7 +4,7 @@ import { anonymousLearningAllowed } from "@schools/auth/policy";
 import type { SessionUser } from "@schools/auth/types";
 import { getStoreHandle } from "@schools/store";
 import type { Grade, PrimaryLesson } from "./content/types";
-import { placementForLearner, type PrimaryPlacement } from "./store";
+import { isLessonOpen, lessonStates, placementForLearner, type PrimaryPlacement } from "./store";
 
 /**
  * Who is looking at a primary lesson, and what that lets them do.
@@ -39,4 +39,16 @@ export function canOpen(viewer: PrimaryViewer, lesson: PrimaryLesson): boolean {
 
 export function gradesFor(viewer: PrimaryViewer): Grade[] {
   return viewer.mode === "learner" ? [viewer.placement.grade] : [1, 2, 3, 4, 5];
+}
+
+/**
+ * canOpen, and for a learner also "has the teacher not closed it" — a СОР is
+ * closed until the teacher opens it. Preview sees everything.
+ */
+export async function canOpenNow(viewer: PrimaryViewer, lesson: PrimaryLesson): Promise<boolean> {
+  if (!canOpen(viewer, lesson)) return false;
+  if (viewer.mode === "preview") return true;
+  if (!viewer.placement.classId) return lesson.kind !== "sor";
+  const { sql } = await getStoreHandle();
+  return isLessonOpen(lesson, await lessonStates(sql, viewer.placement.schoolId, viewer.placement.classId));
 }

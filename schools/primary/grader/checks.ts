@@ -118,7 +118,24 @@ export type Check = Base &
         /** For a "this sprite only" variable. */
         sprite?: string;
       }
-    | { kind: "backdrop"; scenario: string; name: string }
+    | {
+        /** The backdrop at the end is (or, with `not`, is not) one of these. */
+        kind: "backdrop";
+        scenario: string;
+        name: string | string[];
+        not?: boolean;
+      }
+    | {
+        /**
+         * How many sprites the project has, not counting those wearing one of
+         * `excludeCostumes` (by costume name) — "add a NEW character".
+         */
+        kind: "spriteCount";
+        scenario: string;
+        min?: number;
+        max?: number;
+        excludeCostumes?: string[];
+      }
     | { kind: "visible"; scenario: string; sprite: string; visible: boolean }
     | {
         /** Pen strokes of non-zero length. */
@@ -235,8 +252,15 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
       if (value === undefined) return false;
       return typeof check.equals === "number" ? Number(value) === check.equals : norm(String(value)) === norm(check.equals);
     }
-    case "backdrop":
-      return norm(run.final.stage.backdrop) === norm(check.name);
+    case "backdrop": {
+      const hit = asList(check.name).map(norm).includes(norm(run.final.stage.backdrop));
+      return check.not ? !hit : hit;
+    }
+    case "spriteCount": {
+      const excluded = (check.excludeCostumes ?? []).map(norm);
+      const n = run.final.sprites.filter((s) => !excluded.includes(norm(s.costume))).length;
+      return (check.min === undefined || n >= check.min) && (check.max === undefined || n <= check.max);
+    }
     case "visible":
       return spriteIn(run.final, check.sprite)?.visible === check.visible;
     case "penStrokes": {

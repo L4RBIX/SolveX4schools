@@ -1,4 +1,4 @@
-import type { ChoiceTask, Localized, OrderTask } from "./content/types";
+import type { ChoiceTask, Localized, MatchTask, OrderTask } from "./content/types";
 
 /**
  * Checking the answers that need no Scratch: pure, so the route and the tests
@@ -25,6 +25,18 @@ export function checkOrder(task: OrderTask, answer: unknown): AnswerVerdict | nu
   return { passed, feedback: passed ? null : task.hint };
 }
 
+/** `answer` maps each left id to the right id the child joined it to. */
+export function checkMatch(task: MatchTask, answer: unknown): AnswerVerdict | null {
+  const ids = task.pairs.map((p) => p.id);
+  if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null;
+  const entries = Object.entries(answer as Record<string, unknown>);
+  if (entries.length !== ids.length) return null;
+  if (!entries.every(([l, r]) => ids.includes(l) && typeof r === "string" && ids.includes(r))) return null;
+  if (new Set(entries.map(([, r]) => r)).size !== ids.length) return null;
+  const passed = entries.every(([l, r]) => l === r);
+  return { passed, feedback: passed ? null : task.hint };
+}
+
 /**
  * What the browser may see of a task: everything but the answer. A child who
  * opens dev tools at nine is rare; a child whose older brother does is not.
@@ -44,6 +56,19 @@ export function publicTask<T extends { kind: string }>(task: T): T {
     // Steps go out in a fixed shuffle, so the page cannot read the answer off them.
     const order = task as unknown as OrderTask;
     return { ...order, steps: stableShuffle(order.steps, order.id) } as unknown as T;
+  }
+  if (task.kind === "match") {
+    // Left column in order; the right column as a separate shuffled list.
+    const match = task as unknown as MatchTask;
+    return {
+      ...match,
+      pairs: undefined,
+      left: match.pairs.map((p) => ({ id: p.id, label: p.left, picture: p.picture })),
+      right: stableShuffle(
+        match.pairs.map((p) => ({ id: p.id, label: p.right })),
+        match.id,
+      ),
+    } as unknown as T;
   }
   return task;
 }

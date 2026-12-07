@@ -1,6 +1,7 @@
 import type { Check, Localized } from "../grader/checks";
 import type { ProjectSpec } from "../grader/build-project";
 import type { Scenario } from "../grader/types";
+import type { ArtKey } from "../grader/own-art";
 
 /**
  * Primary ICT content, grades 1–5.
@@ -26,6 +27,12 @@ export interface Objective {
   text: Localized;
 }
 
+/**
+ * A picture: one of SolveX's own costumes (`art/`), or a Scratch library
+ * asset by md5ext — both served from /scratch/library — or an emoji.
+ */
+export type Picture = { art: ArtKey } | { asset: string } | { emoji: string };
+
 interface TaskBase {
   id: string;
   /** The KTP objective this task is evidence for. */
@@ -33,6 +40,11 @@ interface TaskBase {
   title: Localized;
   /** What to do. Short: two or three sentences a nine-year-old reads. */
   prompt: Localized;
+  /**
+   * Picture steps for children who do not read yet (grades 1–2): shown above
+   * the task, each a picture and a few words, and read aloud on request.
+   */
+  showMe?: { picture: Picture; text: Localized }[];
 }
 
 /** Build or fix a Scratch project, graded by running it. */
@@ -62,7 +74,7 @@ export interface ChoiceTask extends TaskBase {
    * Rendered as real Scratch blocks.
    */
   code?: Localized;
-  options: { id: string; label: Localized }[];
+  options: { id: string; label: Localized; picture?: Picture }[];
   correct: string;
   /** Shown after a wrong pick. Explains where to look; does not give the answer. */
   hint: Localized;
@@ -76,7 +88,45 @@ export interface OrderTask extends TaskBase {
   hint: Localized;
 }
 
-export type PrimaryTask = ScratchTask | ChoiceTask | OrderTask;
+/** Join each left item to its right item. Used for "what is it for?" objectives. */
+export interface MatchTask extends TaskBase {
+  kind: "match";
+  /** Correct pairs; the right column is shuffled on screen. */
+  pairs: { id: string; left: Localized; picture?: Picture; right: Localized }[];
+  hint: Localized;
+}
+
+/**
+ * Read (or listen) and look: the short explanation a lesson starts with.
+ * Done when the child presses "Понятно"; it is not evidence for an objective
+ * and the teacher's ЦО summary leaves it out.
+ */
+export interface LearnTask extends TaskBase {
+  kind: "learn";
+  body: Localized[];
+  code?: Localized;
+  pictures?: { picture: Picture; caption: Localized }[];
+}
+
+export type PrimaryTask = ScratchTask | ChoiceTask | OrderTask | MatchTask | LearnTask;
+
+/**
+ * A СОР (summative assessment for a section) as the school's assessment
+ * guide frames it: per objective, an assessment criterion and descriptors
+ * worth points. A descriptor with `task` is scored by the platform (the
+ * child's task passed → the points); one without is the teacher's to mark —
+ * building a real robot, presenting a project.
+ */
+export interface Sor {
+  number: 1 | 2 | null;
+  /** The section it closes, as the KTP names it, e.g. "3.3А Алгоритмы в Scratch". */
+  section: Localized;
+  criteria: {
+    objective: string;
+    criterion: Localized;
+    descriptors: { id: string; text: Localized; points: number; task?: string }[];
+  }[];
+}
 
 export interface PrimaryLesson {
   /** "g4-33" — grade and the first KTP lesson number. */
@@ -88,6 +138,14 @@ export interface PrimaryLesson {
   date: string;
   title: Localized;
   objectives: string[];
+  /**
+   * "review" — the KTP's Повторение; "sor" — a СОР: no hints, one answer per
+   * question, and points per descriptor.
+   */
+  kind?: "lesson" | "review" | "sor";
+  sor?: Sor;
+  /** One emoji for the lesson card — what a six-year-old recognises the lesson by. */
+  icon?: string;
   tasks: PrimaryTask[];
   status: "draft" | "published";
 }

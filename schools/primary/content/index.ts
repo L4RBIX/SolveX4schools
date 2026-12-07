@@ -1,4 +1,12 @@
 import { g1_33 } from "./lessons/g1-33";
+import { g1_35 } from "./lessons/g1-35";
+import { g1_37 } from "./lessons/g1-37";
+import { g1_39 } from "./lessons/g1-39";
+import { g1_41 } from "./lessons/g1-41";
+import { g1_43 } from "./lessons/g1-43";
+import { g1_45 } from "./lessons/g1-45";
+import { g1_47 } from "./lessons/g1-47";
+import { g1_49 } from "./lessons/g1-49";
 import { g2_33 } from "./lessons/g2-33";
 import { g3_33 } from "./lessons/g3-33";
 import { g4_33 } from "./lessons/g4-33";
@@ -10,7 +18,13 @@ import type { Grade, PrimaryLesson, PrimaryTask } from "./types";
  * (tests/primary/content.test.ts) holds each one to the KTP and grades every
  * Scratch task's reference and wrong programs.
  */
-export const LESSONS: readonly PrimaryLesson[] = [g1_33, g2_33, g3_33, g4_33, g5_33];
+export const LESSONS: readonly PrimaryLesson[] = [
+  g1_33, g1_35, g1_37, g1_39, g1_41, g1_43, g1_45, g1_47, g1_49,
+  g2_33,
+  g3_33,
+  g4_33,
+  g5_33,
+];
 
 const byId = new Map(LESSONS.map((l) => [l.id, l]));
 const taskIndex = new Map<string, { lesson: PrimaryLesson; task: PrimaryTask }>(

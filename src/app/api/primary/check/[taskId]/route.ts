@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { getStoreHandle } from "@schools/store";
-import { canOpen, primaryViewer } from "@schools/primary/access";
-import { checkChoice, checkOrder, type AnswerVerdict } from "@schools/primary/answers";
+import { canOpenNow, primaryViewer } from "@schools/primary/access";
+import { checkChoice, checkMatch, checkOrder, type AnswerVerdict } from "@schools/primary/answers";
 import { findTask } from "@schools/primary/content";
 import { gradeInWorker } from "@schools/primary/grader/pool";
-import { recordAttempt, type AttemptRow } from "@schools/primary/store";
+import { attemptCount, recordAttempt, type AttemptRow } from "@schools/primary/store";
 import { opsLog } from "@schools/ops/counters";
 
 /**
@@ -18,6 +18,11 @@ import { opsLog } from "@schools/ops/counters";
  *
  * The response is the same shape for every kind:
  *   { passed, feedback: { ru, kk? } | null, checks?: { passed, total } }
+ *
+ * In a СОР the feedback is withheld (it would be the answer), and a learner
+ * answers each question once: a second answer to a choice, order or match is
+ * refused with 409. A Scratch task in a СОР may be checked again — building a
+ * program is iterating on it — but without the hint.
  */
 
 export const runtime = "nodejs";
@@ -28,10 +33,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ taskId:
   const { taskId } = await params;
   const viewer = await primaryViewer();
   const found = findTask(taskId);
-  if (!viewer || !found || !canOpen(viewer, found.lesson)) {
+  if (!viewer || !found || !(await canOpenNow(viewer, found.lesson))) {
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const { lesson, task } = found;
+  const sor = lesson.kind === "sor";
+
+  if (sor && viewer.mode === "learner" && task.kind !== "scratch" && task.kind !== "learn") {
+    const { sql } = await getStoreHandle();
+    if ((await attemptCount(sql, viewer.user.userId, taskId)) > 0) {
+      return Response.json({ error: "already_answered" }, { status: 409 });
+    }
+  }
 
   let verdict: AnswerVerdict & { checks?: { passed: number; total: number } };
   let answer: unknown = null;
@@ -64,10 +77,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ taskId:
       return Response.json({ error: "invalid_json" }, { status: 400 });
     }
     answer = body.answer;
-    const checked = task.kind === "choice" ? checkChoice(task, answer) : checkOrder(task, answer);
+    const checked =
+      task.kind === "choice"
+        ? checkChoice(task, answer)
+        : task.kind === "order"
+          ? checkOrder(task, answer)
+          : task.kind === "match"
+            ? checkMatch(task, answer)
+            : answer === "understood"
+              ? { passed: true, feedback: null }
+              : null;
     if (!checked) return Response.json({ error: "invalid_answer" }, { status: 400 });
     verdict = checked;
   }
+
+  if (sor) verdict = { ...verdict, feedback: null };
 
   if (viewer.mode === "learner") {
     const row: AttemptRow = {

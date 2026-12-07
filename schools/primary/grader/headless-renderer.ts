@@ -1,4 +1,14 @@
 import { costumeSize, LIBRARY_SIZES, type Size } from "./costume-size";
+import { OWN_ART } from "./own-art";
+
+/** md5 → flat colour, for the SolveX costumes a colour sensor may see. */
+const SOLID = new Map<string, [number, number, number]>(
+  Object.values(OWN_ART).flatMap((a) => ("solid" in a && a.solid ? [[a.md5, a.solid as [number, number, number]]] : [])),
+);
+
+/** scratch-render's own tolerance: 5 bits of red and green, 4 of blue. */
+const sameColour = (a: ArrayLike<number>, b: ArrayLike<number>) =>
+  (a[0] & 0xf8) === (b[0] & 0xf8) && (a[1] & 0xf8) === (b[1] & 0xf8) && (a[2] & 0xf0) === (b[2] & 0xf0);
 
 /**
  * A renderer that draws nothing and answers geometry questions.
@@ -22,9 +32,11 @@ import { costumeSize, LIBRARY_SIZES, type Size } from "./costume-size";
  * and every task's reference solution is graded by this renderer in CI, which
  * is what keeps a task from depending on pixel-exact contact.
  *
- * `touching color?` cannot be answered without pixels and always returns
- * false. A task whose solution needs it is not gradable here; the content
- * validator rejects such tasks rather than letting them mark learners wrong.
+ * `touching color?` is answered only for SolveX's flat colour patches
+ * (`art/line-*.svg`, `art/pad-*.svg`, registered with `data-solid`): a sprite
+ * touches the colour when its box overlaps a visible patch of that colour.
+ * Every other costume has no known colour and is never "touched". The robot
+ * lessons are built on those patches, and their references run here in CI.
  */
 
 /** The subset of a VM target this renderer reads. */
@@ -261,8 +273,26 @@ export class HeadlessRenderer {
     return false;
   }
 
-  /** Not answerable without pixels. See the class comment. */
-  isTouchingColor(): boolean {
+  /**
+   * Answered from the flat colour patches only. See the class comment.
+   * With `mask` ("colour … touching colour …"), only a sprite whose own
+   * costume is a patch of the mask colour can sense anything.
+   */
+  isTouchingColor(id: number, color: ArrayLike<number>, mask?: ArrayLike<number>): boolean {
+    const target = this.targetFor(id);
+    if (!target || !target.visible) return false;
+    if (mask) {
+      const own = target.getCostumes()[target.currentCostume]?.assetId;
+      const ownColour = own ? SOLID.get(own) : undefined;
+      if (!ownColour || !sameColour(ownColour, mask)) return false;
+    }
+    const mine = this.boundsOf(target);
+    for (const other of this.runtime.targets) {
+      if (other === target || other.isStage || !other.visible) continue;
+      const assetId = other.getCostumes()[other.currentCostume]?.assetId;
+      const colour = assetId ? SOLID.get(assetId) : undefined;
+      if (colour && sameColour(colour, color) && this.boxesOverlap(mine, this.boundsOf(other))) return true;
+    }
     return false;
   }
 

@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 /**
  * Scratch code shown as real Scratch blocks (scratchblocks, MIT).
  *
- * The source is scratchblocks syntax with Russian block names — the names on
- * the blocks the child drags in the editor next door. A block the parser does
+ * The source is scratchblocks syntax with Russian block names. For the Kazakh
+ * screen the parsed blocks are translated with scratchblocks' own Kazakh
+ * locale — the names the Kazakh editor shows — so a lesson writes its code
+ * once; only text inside the blocks ([Сәлем!]) differs per language. A block the parser does
  * not recognise renders red ("obsolete"); `data-unknown` marks that, so a typo
  * in a lesson is visible in review instead of teaching a block that does not
  * exist.
@@ -14,8 +16,9 @@ import { useEffect, useRef, useState } from "react";
 
 type ScratchblocksModule = {
   loadLanguages(langs: Record<string, unknown>): void;
-  parse(code: string, opts: { languages: string[] }): unknown;
+  parse(code: string, opts: { languages: string[] }): { translate(lang: unknown): void };
   render(doc: unknown, opts: { style: string; scale: number }): SVGElement;
+  allLanguages: Record<string, unknown>;
 };
 
 let loading: Promise<ScratchblocksModule> | null = null;
@@ -24,14 +27,15 @@ function loadScratchblocks(): Promise<ScratchblocksModule> {
   loading ??= Promise.all([
     import("scratchblocks/build/scratchblocks.min.es.js") as Promise<{ default: ScratchblocksModule }>,
     import("scratchblocks/locales/ru.json") as Promise<{ default: unknown }>,
-  ]).then(([sb, ru]) => {
-    sb.default.loadLanguages({ ru: ru.default });
+    import("scratchblocks/locales/kk.json") as Promise<{ default: unknown }>,
+  ]).then(([sb, ru, kk]) => {
+    sb.default.loadLanguages({ ru: ru.default, kk: kk.default });
     return sb.default;
   });
   return loading;
 }
 
-export function BlocksCode({ code, className }: { code: string; className?: string }) {
+export function BlocksCode({ code, locale = "ru", className }: { code: string; locale?: "ru" | "kk"; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [unknown, setUnknown] = useState(false);
 
@@ -40,6 +44,7 @@ export function BlocksCode({ code, className }: { code: string; className?: stri
     void loadScratchblocks().then((sb) => {
       if (cancelled || !host.current) return;
       const doc = sb.parse(code, { languages: ["ru", "en"] });
+      if (locale === "kk") doc.translate(sb.allLanguages.kk);
       const svg = sb.render(doc, { style: "scratch3", scale: 0.9 });
       host.current.replaceChildren(svg);
       setUnknown(!!host.current.querySelector(".sb3-obsolete, .sb-obsolete"));
@@ -47,7 +52,7 @@ export function BlocksCode({ code, className }: { code: string; className?: stri
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, locale]);
 
   return (
     <div

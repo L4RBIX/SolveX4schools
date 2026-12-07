@@ -15,6 +15,8 @@ export interface Size {
   height: number;
 }
 
+import { OWN_ART } from "./own-art";
+
 const decoder = new TextDecoder();
 
 function svgSize(text: string): Size | null {
@@ -96,4 +98,6 @@ export const LIBRARY_SIZES: Readonly<Record<string, Size>> = {
   "0fdd104de718c5fc4a65da429468bdbd": { width: 72.26106870174408, height: 67.25559079647064 }, // Gift-a
   e7c147730f19d284bcd7b3f00af19bb6: { width: 480, height: 360 }, // Blue Sky
   f3eb165d6f3fd23370f97079f2e631bf: { width: 483.406494140625, height: 363.8124694824219 }, // Woods
+  // SolveX's own costumes (schools/primary/art).
+  ...Object.fromEntries(Object.values(OWN_ART).map((a) => [a.md5, { width: a.width, height: a.height }])),
 };

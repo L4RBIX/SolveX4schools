@@ -81,7 +81,7 @@ export interface AttemptRow {
   taskId: string;
   lessonId: string;
   objective: string;
-  kind: "scratch" | "choice" | "order";
+  kind: "scratch" | "choice" | "order" | "match" | "learn";
   passed: boolean;
   answer: unknown;
   result: unknown;
@@ -178,4 +178,93 @@ export async function classProgress(
       triesToPass: c.tries_to_pass,
     })),
   };
+}
+
+/* ------------------------------------------------------ lesson management */
+
+/** Teacher's open/closed choices for a class. Absent → the lesson's default. */
+export async function lessonStates(sql: SqlExecutor, schoolId: string, classId: string): Promise<Map<string, boolean>> {
+  const r = await sql.query<{ lesson_id: string; open: boolean }>(
+    `select lesson_id, open from primary_lesson_state where school_id = $1 and class_id = $2`,
+    [schoolId, classId],
+  );
+  return new Map(r.rows.map((row) => [row.lesson_id, row.open]));
+}
+
+export async function setLessonState(
+  sql: SqlExecutor,
+  schoolId: string,
+  classId: string,
+  lessonId: string,
+  open: boolean,
+  by: string,
+) {
+  await sql.query(
+    `insert into primary_lesson_state (school_id, class_id, lesson_id, open, changed_by)
+     values ($1, $2, $3, $4, $5)
+     on conflict (school_id, class_id, lesson_id) do update set open = excluded.open, changed_by = excluded.changed_by, changed_at = now()`,
+    [schoolId, classId, lessonId, open, by],
+  );
+}
+
+/** Lessons are open unless closed; a СОР is closed until opened. */
+export function isLessonOpen(lesson: { id: string; kind?: string }, states: Map<string, boolean>): boolean {
+  return states.get(lesson.id) ?? lesson.kind !== "sor";
+}
+
+/* --------------------------------------------------------------- СОР marks */
+
+export interface SorMark {
+  userId: string;
+  lessonId: string;
+  descriptorId: string;
+  points: number;
+}
+
+export async function sorMarks(sql: SqlExecutor, schoolId: string, classId: string): Promise<SorMark[]> {
+  const r = await sql.query<{ user_id: string; lesson_id: string; descriptor_id: string; points: number }>(
+    `select user_id, lesson_id, descriptor_id, points from primary_sor_marks where school_id = $1 and class_id = $2`,
+    [schoolId, classId],
+  );
+  return r.rows.map((m) => ({ userId: m.user_id, lessonId: m.lesson_id, descriptorId: m.descriptor_id, points: m.points }));
+}
+
+export async function setSorMark(
+  sql: SqlExecutor,
+  m: SorMark & { schoolId: string; classId: string; by: string },
+) {
+  await sql.query(
+    `insert into primary_sor_marks (school_id, class_id, user_id, lesson_id, descriptor_id, points, marked_by)
+     values ($1, $2, $3, $4, $5, $6, $7)
+     on conflict (user_id, lesson_id, descriptor_id)
+       do update set points = excluded.points, marked_by = excluded.marked_by, marked_at = now()`,
+    [m.schoolId, m.classId, m.userId, m.lessonId, m.descriptorId, m.points, m.by],
+  );
+}
+
+export async function clearSorMark(sql: SqlExecutor, userId: string, lessonId: string, descriptorId: string) {
+  await sql.query(`delete from primary_sor_marks where user_id = $1 and lesson_id = $2 and descriptor_id = $3`, [
+    userId,
+    lessonId,
+    descriptorId,
+  ]);
+}
+
+/** How many times this learner has checked this task. */
+export async function attemptCount(sql: SqlExecutor, userId: string, taskId: string): Promise<number> {
+  const r = await sql.query<{ n: number }>(
+    `select count(*)::int as n from primary_attempts where user_id = $1 and task_id = $2`,
+    [userId, taskId],
+  );
+  return r.rows[0]?.n ?? 0;
+}
+
+/** The learner's latest submitted project for a task — what the teacher opens. */
+export async function latestSubmission(sql: SqlExecutor, userId: string, taskId: string): Promise<Uint8Array | null> {
+  const r = await sql.query<{ sb3: Uint8Array }>(
+    `select sb3 from primary_attempts where user_id = $1 and task_id = $2 and sb3 is not null
+      order by created_at desc limit 1`,
+    [userId, taskId],
+  );
+  return r.rows[0]?.sb3 ?? null;
 }

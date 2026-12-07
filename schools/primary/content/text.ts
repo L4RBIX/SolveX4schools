@@ -1,7 +1,8 @@
 import type { Localized } from "./types";
 
 /**
- * Russian text. Kazakh is added per string, by a person who writes Kazakh,
- * as `{ ru, kk }`; until then the screen shows Russian.
+ * Russian, and Kazakh where written. Kazakh in this directory was written
+ * with an AI model and has NOT been reviewed by a native-speaking teacher;
+ * docs/primary/KAZAKH_REVIEW.md lists it for review before the pilot.
  */
-export const t = (ru: string): Localized => ({ ru });
+export const t = (ru: string, kk?: string): Localized => (kk ? { ru, kk } : { ru });

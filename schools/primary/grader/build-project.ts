@@ -20,6 +20,8 @@
  * `LIBRARY_SIZES` in costume-size.ts when the project carries no bytes.
  */
 
+import { OWN_ART, type ArtKey } from "./own-art";
+
 /* ------------------------------------------------------------- the shapes */
 
 type Input = [number, unknown] | [number, unknown, unknown];
@@ -44,6 +46,7 @@ export interface Block {
   fields?: Record<string, string>;
   /** Shadow blocks are menus; set by the menu helpers, never by authors. */
   shadow?: boolean;
+  mutation?: Record<string, unknown>;
 }
 
 type Value = string | number;
@@ -83,6 +86,27 @@ export const LIBRARY_COSTUMES = {
   woods: { name: "Woods", md5: "f3eb165d6f3fd23370f97079f2e631bf", dataFormat: "svg", rotationCenterX: 240, rotationCenterY: 180 },
 } satisfies Record<string, CostumeRef>;
 
+/** One of SolveX's own costumes (schools/primary/art), centred. */
+export function art(key: ArtKey, name: string = key): CostumeRef {
+  const a = OWN_ART[key];
+  return { name, md5: a.md5, dataFormat: "svg", rotationCenterX: a.width / 2, rotationCenterY: a.height / 2 };
+}
+
+export interface SoundRef {
+  name: string;
+  md5: string;
+  dataFormat: "wav" | "mp3";
+  rate: number;
+  sampleCount: number;
+}
+
+/** Library sounds the lessons use. */
+export const LIBRARY_SOUNDS = {
+  meow: { name: "Мяу", md5: "83c36d806dc92327b9e7049a565c6bff", dataFormat: "wav", rate: 44100, sampleCount: 37376 },
+  beep: { name: "Бип", md5: "28c76b6bebd04be1383fe9ba4933d263", dataFormat: "wav", rate: 44100, sampleCount: 38144 },
+  bark: { name: "Гав", md5: "b15adefc3c12f758b6dc6a045362532f", dataFormat: "wav", rate: 44100, sampleCount: 7344 },
+} satisfies Record<string, SoundRef>;
+
 export interface SpriteSpec {
   name: string;
   x?: number;
@@ -92,6 +116,7 @@ export interface SpriteSpec {
   visible?: boolean;
   rotationStyle?: "all around" | "left-right" | "don't rotate";
   costumes?: CostumeRef[];
+  sounds?: SoundRef[];
   /** "For this sprite only". */
   variables?: Record<string, Value>;
   scripts?: Block[][];
@@ -127,10 +152,14 @@ function isBlock(v: unknown): v is Block {
   return typeof v === "object" && v !== null && !Array.isArray(v) && "opcode" in v;
 }
 
+/** Colour inputs: Scratch stores "#rrggbb" as a colour-picker literal (type 9). */
+const COLOR_INPUTS = new Set(["COLOR", "COLOR2"]);
+
 /** Inputs whose literal is text rather than a number. */
 const TEXT_INPUTS = new Set(["MESSAGE", "STRING1", "STRING2", "STRING", "QUESTION", "VALUE", "OPERAND1", "OPERAND2"]);
 
 function literal(name: string, value: Value): Input {
+  if (COLOR_INPUTS.has(name)) return [1, [9, String(value)]];
   if (TEXT_INPUTS.has(name) || typeof value === "string" && Number.isNaN(Number(value))) {
     return [1, [10, String(value)]];
   }
@@ -147,6 +176,7 @@ function emit(ctx: Ctx, block: Block, parent: string | null): string {
     fields: {},
     shadow: block.shadow ?? false,
     topLevel: false,
+    ...(block.mutation ? { mutation: { tagName: "mutation", children: [], ...block.mutation } } : {}),
   };
   ctx.blocks[me] = json;
 
@@ -264,7 +294,14 @@ export function project(spec: ProjectSpec): Record<string, unknown> {
       comments: {},
       currentCostume: 0,
       costumes: (s.costumes ?? [LIBRARY_COSTUMES.cat]).map(costumeJson),
-      sounds: [],
+      sounds: (s.sounds ?? []).map((snd) => ({
+        name: snd.name,
+        assetId: snd.md5,
+        md5ext: `${snd.md5}.${snd.dataFormat}`,
+        dataFormat: snd.dataFormat,
+        rate: snd.rate,
+        sampleCount: snd.sampleCount,
+      })),
       volume: 100,
       layerOrder: index + 1,
       visible: s.visible ?? true,
@@ -316,6 +353,9 @@ export const say = (text: Value | Block) => b("looks_say", { MESSAGE: text });
 export const sayFor = (text: Value | Block, secs: Value | Block) => b("looks_sayforsecs", { MESSAGE: text, SECS: secs });
 export const think = (text: Value | Block) => b("looks_think", { MESSAGE: text });
 export const nextCostume = () => b("looks_nextcostume");
+export const switchCostume = (name: string) =>
+  b("looks_switchcostumeto", { COSTUME: menu("looks_costume", "COSTUME", name) });
+export const setSize = (to: Value | Block) => b("looks_setsizeto", { SIZE: to });
 export const show = () => b("looks_show");
 export const hide = () => b("looks_hide");
 export const changeSize = (by: Value | Block) => b("looks_changesizeby", { CHANGE: by });
@@ -331,6 +371,7 @@ export const ifElse = (condition: Block, then: Block[], otherwise: Block[]) =>
   b("control_if_else", { CONDITION: condition, SUBSTACK: then, SUBSTACK2: otherwise });
 export const repeatUntil = (condition: Block, body: Block[]) => b("control_repeat_until", { CONDITION: condition, SUBSTACK: body });
 export const waitUntil = (condition: Block) => b("control_wait_until", { CONDITION: condition });
+export const stopAll = (): Block => ({ opcode: "control_stop", fields: { STOP_OPTION: "all" }, mutation: { hasnext: "false" } });
 
 // Sensing
 export const keyPressed = (key: string) =>
@@ -339,6 +380,22 @@ export const touching = (object: string) =>
   b("sensing_touchingobject", { TOUCHINGOBJECTMENU: menu("sensing_touchingobjectmenu", "TOUCHINGOBJECTMENU", object) });
 export const ask = (question: Value | Block) => b("sensing_askandwait", { QUESTION: question });
 export const answer = () => b("sensing_answer");
+export const distanceTo = (object: string) =>
+  b("sensing_distanceto", { DISTANCETOMENU: menu("sensing_distancetomenu", "DISTANCETOMENU", object) });
+/** `color` as "#rrggbb". */
+export const touchingColor = (color: string) => b("sensing_touchingcolor", { COLOR: color });
+
+// Sound
+const soundMenu = (name: string) => menu("sound_sounds_menu", "SOUND_MENU", name);
+export const playSound = (name: string) => b("sound_play", { SOUND_MENU: soundMenu(name) });
+export const playSoundUntilDone = (name: string) => b("sound_playuntildone", { SOUND_MENU: soundMenu(name) });
+/** effect: "PITCH" | "PAN". */
+export const setSoundEffect = (effect: "PITCH" | "PAN", value: Value | Block) =>
+  b("sound_seteffectto", { VALUE: value }, { EFFECT: effect });
+export const changeSoundEffect = (effect: "PITCH" | "PAN", by: Value | Block) =>
+  b("sound_changeeffectby", { VALUE: by }, { EFFECT: effect });
+export const clearSoundEffects = () => b("sound_cleareffects");
+export const setVolume = (to: Value | Block) => b("sound_setvolumeto", { VOLUME: to });
 
 // Operators
 export const add = (a: Value | Block, c: Value | Block) => b("operator_add", { NUM1: a, NUM2: c });

@@ -22,7 +22,8 @@
  * itself (the fork's `SolvexStorage`), never from scratch.mit.edu. The files
  * come from `SCRATCH_LIBRARY_DIR` (default `~/solvex-primary-work/scratch-library`,
  * filled by `mirror-scratch-library.mjs`, every file md5-verified there), plus
- * SolveX's own lesson assets in `schools/primary/assets/` when it exists.
+ * SolveX's own costumes from `schools/primary/art/`, each copied under its md5
+ * name (the registry `grader/own-art.ts` holds the same md5s).
  *
  * ## Skipping is not failing — unless told otherwise
  *
@@ -30,7 +31,8 @@
  * lesson pages say the editor is not installed. `SCRATCH_REQUIRED=1` turns a
  * missing editor into a failed build, for the deployment that needs it.
  */
-import { cp, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -80,8 +82,11 @@ async function syncLibrary() {
   const manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
   await mkdir(out, { recursive: true });
   await cp(dir, out, { recursive: true, filter: (src) => !src.endsWith("manifest.json") });
-  const own = path.join(ROOT, "schools", "primary", "assets");
-  if (await exists(own)) await cp(own, out, { recursive: true });
+  const art = path.join(ROOT, "schools", "primary", "art");
+  for (const file of (await readdir(art)).filter((f) => f.endsWith(".svg"))) {
+    const bytes = await readFile(path.join(art, file));
+    await writeFile(path.join(out, `${createHash("md5").update(bytes).digest("hex")}.svg`), bytes);
+  }
   const have = new Set(await readdir(out));
   const missing = manifest.filter((f) => !have.has(f));
   if (missing.length) throw new Error(`[scratch] asset library incomplete: ${missing.length} of ${manifest.length} missing`);
