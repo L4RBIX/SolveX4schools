@@ -51,10 +51,11 @@ export function order(
   objective: string,
   title: Localized,
   prompt: Localized,
-  steps: [id: string, label: Localized][],
+  steps: [id: string, label: Localized, picture?: Picture][],
   hint: Localized,
+  extra: { blocks?: boolean; showMe?: OrderTask["showMe"] } = {},
 ): OrderTask {
-  return { id, kind: "order", objective, title, prompt, steps: steps.map(([sid, label]) => ({ id: sid, label })), hint };
+  return { id, kind: "order", objective, title, prompt, steps: steps.map(([sid, label, p]) => ({ id: sid, label, ...pic(p) })), hint, ...extra };
 }
 
 export function match(

@@ -445,7 +445,7 @@ function OrderView({ task, locale, young, onPassed, onTried, onNext, allDone }: 
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-b-fg/8 text-[15px] font-semibold tabular-nums">
                     {i + 1}
                   </span>
-                  {step ? L(step.label, locale) : "…"}
+                  {step ? <StepFace step={step} blocks={task.blocks} locale={locale} young={young} /> : "…"}
                 </button>
               </li>
             );
@@ -466,9 +466,10 @@ function OrderView({ task, locale, young, onPassed, onTried, onNext, allDone }: 
                     setChosen([...chosen, s.id]);
                     setCheck({ state: "idle" });
                   }}
-                  className={`rounded-2xl border-2 border-b-border bg-b-elevated px-4 py-3 ${text} hover:border-b-fg/40`}
+                  aria-label={task.blocks ? undefined : L(s.label, locale)}
+                  className={`flex items-center gap-3 rounded-2xl border-2 border-b-border bg-b-elevated px-4 py-3 ${text} hover:border-b-fg/40`}
                 >
-                  {L(s.label, locale)}
+                  <StepFace step={s} blocks={task.blocks} locale={locale} young={young} />
                 </button>
               ))}
             {chosen.length > 0 && (
@@ -496,6 +497,17 @@ function OrderView({ task, locale, young, onPassed, onTried, onNext, allDone }: 
         locale={locale}
       />
     </div>
+  );
+}
+
+/** One step of an order task: its picture and words, or — for "put the blocks in order" — the real Scratch block. */
+function StepFace({ step, blocks, locale, young }: { step: PublicOrderTask["steps"][number]; blocks?: boolean; locale: Locale; young: boolean }) {
+  if (blocks) return <BlocksCode code={L(step.label, locale)} locale={locale} className="pointer-events-none" />;
+  return (
+    <>
+      {step.picture && <PictureView picture={step.picture} size={young ? 44 : 36} className="shrink-0" />}
+      <span>{L(step.label, locale)}</span>
+    </>
   );
 }
 

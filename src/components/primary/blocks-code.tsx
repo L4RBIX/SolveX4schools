@@ -38,6 +38,9 @@ function loadScratchblocks(): Promise<ScratchblocksModule> {
 export function BlocksCode({ code, locale = "ru", className }: { code: string; locale?: "ru" | "kk"; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [unknown, setUnknown] = useState(false);
+  // What the blocks say on screen ("50 қадамға жылжу"), for a screen reader;
+  // the source is Russian scratchblocks syntax whatever the language.
+  const [spoken, setSpoken] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +51,7 @@ export function BlocksCode({ code, locale = "ru", className }: { code: string; l
       const svg = sb.render(doc, { style: "scratch3", scale: 0.9 });
       host.current.replaceChildren(svg);
       setUnknown(!!host.current.querySelector(".sb3-obsolete, .sb-obsolete"));
+      setSpoken([...svg.querySelectorAll("text")].map((t) => t.textContent?.trim()).filter(Boolean).join(" ") || null);
     });
     return () => {
       cancelled = true;
@@ -58,7 +62,7 @@ export function BlocksCode({ code, locale = "ru", className }: { code: string; l
     <div
       ref={host}
       data-unknown={unknown || undefined}
-      aria-label={code}
+      aria-label={spoken ?? code}
       role="img"
       className={`overflow-x-auto ${className ?? ""}`}
     />

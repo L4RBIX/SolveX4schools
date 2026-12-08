@@ -45,7 +45,10 @@ export function publicTask<T extends { kind: string }>(task: T): T {
   if (task.kind === "choice") {
     const { correct: _c, ...rest } = task as unknown as ChoiceTask;
     void _c;
-    return rest as unknown as T;
+    // Authors write the right answer first more often than not (four in five,
+    // when this was measured); left in that order the page teaches "pick the
+    // top one". Numbers go out sorted, which is their natural order.
+    return { ...rest, options: choiceOrder(rest.options, rest.id) } as unknown as T;
   }
   if (task.kind === "scratch") {
     const { reference: _r, wrong: _w, checks: _k, scenarios: _s, ...rest } = task as unknown as Record<string, unknown>;
@@ -71,6 +74,13 @@ export function publicTask<T extends { kind: string }>(task: T): T {
     } as unknown as T;
   }
   return task;
+}
+
+/** The order a choice task's options are shown in: numbers ascending, anything else a fixed shuffle. */
+export function choiceOrder<T extends { label: { ru: string } }>(options: readonly T[], seed: string): T[] {
+  const numeric = options.every((o) => /^-?\d+([.,]\d+)?$/.test(o.label.ru.trim()));
+  if (numeric) return [...options].sort((a, b) => parseFloat(a.label.ru.replace(",", ".")) - parseFloat(b.label.ru.replace(",", ".")));
+  return stableShuffle(options, seed);
 }
 
 /** Deterministic and never the identity permutation (for 2+ items). */

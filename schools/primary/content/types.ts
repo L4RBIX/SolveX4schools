@@ -93,7 +93,15 @@ export interface ChoiceTask extends TaskBase {
 export interface OrderTask extends TaskBase {
   kind: "order";
   /** In the CORRECT order here; shuffled on screen. */
-  steps: { id: string; label: Localized }[];
+  steps: { id: string; label: Localized; picture?: Picture }[];
+  /**
+   * The steps are Scratch blocks: each label is one block in scratchblocks
+   * syntax with Russian block names («идти (50) шагов», «говорить [Привет!]»)
+   * and is shown as the real block — in the Kazakh editor's words when the
+   * page is in Kazakh. The kk label keeps the same syntax with Kazakh text in
+   * the brackets.
+   */
+  blocks?: boolean;
   hint: Localized;
 }
 

@@ -101,6 +101,13 @@ export const g1_41: PrimaryLesson = {
       ],
       "sprite",
       t("Вспомни, как называлась кнопка с котиком: «Выбрать …»", "Мысық түймесі қалай аталды: «… таңдау»"),
+      {
+        showMe: [
+          { picture: emoji("🐱"), text: t("Кот", "Мысық") },
+          { picture: emoji("🐶"), text: t("Собака", "Ит") },
+          { picture: emoji("🦋"), text: t("Бабочка", "Көбелек") },
+        ],
+      },
     ),
     choice(
       "g1-41-button",
