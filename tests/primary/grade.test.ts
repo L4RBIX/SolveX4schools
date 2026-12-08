@@ -103,6 +103,22 @@ describe("grade", () => {
     expect(await grade(vm, dogLater, strict("Пёс"))).toMatchObject({ passed: false });
   });
 
+  it("lets a dialogue line without a sprite be any hero but the last speaker", async () => {
+    const spec: GradingSpec = {
+      scenarios: [{ id: "run", steps: [{ op: "flag" }, { op: "frames", count: 150 }] }],
+      checks: [{ kind: "dialogue", scenario: "run", lines: [{ sprite: "Кот" }, {}], minGap: 45, feedback: fb("по очереди") }],
+    };
+    const wait2 = { opcode: "control_wait", inputs: { DURATION: 2 } };
+    const penguin = json({
+      sprites: [sprite("Кот", {}, [[whenFlag(), sayFor("Привет!", 2)]]), sprite("Пингвин", {}, [[whenFlag(), wait2, sayFor("Привет!", 2)]])],
+    });
+    const catTwice = json({
+      sprites: [sprite("Кот", {}, [[whenFlag(), sayFor("Привет!", 2), wait2, sayFor("Ещё раз!", 2)]]), sprite("Пингвин", {})],
+    });
+    expect(await grade(vm, penguin, spec)).toMatchObject({ passed: true });
+    expect(await grade(vm, catTwice, spec)).toMatchObject({ passed: false });
+  });
+
   // 3.4.3.2 — "организовать управление спрайтом с клавиатуры"
   it("drives a keyboard-controlled sprite", async () => {
     const spec: GradingSpec = {

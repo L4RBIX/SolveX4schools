@@ -30,6 +30,7 @@ const T = {
   lessons: { ru: "Уроки", kk: "Сабақтар" },
   review: { ru: "Повторение", kk: "Қайталау" },
   sor: { ru: "СОР", kk: "БЖБ" },
+  soch: { ru: "СОЧ", kk: "ТЖБ" },
   closed: { ru: "Откроет учитель", kk: "Мұғалім ашады" },
   none: { ru: "Уроков для этого класса пока нет.", kk: "Бұл сыныпқа әзірге сабақ жоқ." },
   tasks: { ru: "заданий", kk: "тапсырма" },
@@ -135,7 +136,7 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
                   <div className="flex flex-wrap items-center gap-2">
                     {kind !== "lesson" && (
                       <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${kind === "sor" ? "bg-b-warn-cta/25" : "bg-b-fg/8"}`}>
-                        {L(kind === "sor" ? T.sor : T.review)}
+                        {L(kind === "sor" ? (lesson.sor?.term ? T.soch : T.sor) : T.review)}
                       </span>
                     )}
                     <p className={`font-semibold ${young ? "text-[22px] leading-[28px]" : "text-[19px] leading-[26px]"}`}>{L(lesson.title)}</p>

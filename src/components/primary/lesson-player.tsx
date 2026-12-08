@@ -56,6 +56,10 @@ const UI = {
     ru: "СОР: подсказок нет, на каждый вопрос отвечаешь один раз. Не спеши.",
     kk: "БЖБ: кеңес жоқ, әр сұраққа бір рет жауап бересің. Асықпа.",
   },
+  sochBanner: {
+    ru: "СОЧ: подсказок нет, на каждый вопрос отвечаешь один раз. Не спеши.",
+    kk: "ТЖБ: кеңес жоқ, әр сұраққа бір рет жауап бересің. Асықпа.",
+  },
   accepted: { ru: "Ответ принят.", kk: "Жауап қабылданды." },
   download: { ru: "💾 Сохранить на компьютер", kk: "💾 Компьютерге сақтау" },
   upload: { ru: "📂 Открыть с компьютера", kk: "📂 Компьютерден ашу" },
@@ -134,7 +138,7 @@ export function LessonPlayer({ lesson, passed: passedBefore, mode, initialLocale
         <p className="shrink-0 bg-b-purple/10 px-6 py-2 text-[14px] text-b-purple">{L(UI.preview, locale)}</p>
       )}
       {sor && (
-        <p className="shrink-0 bg-b-warn-cta/15 px-6 py-2 text-[15px] font-medium">{L(UI.sorBanner, locale)}</p>
+        <p className="shrink-0 bg-b-warn-cta/15 px-6 py-2 text-[15px] font-medium">{L(lesson.sor?.term ? UI.sochBanner : UI.sorBanner, locale)}</p>
       )}
 
       <main className="min-h-0 flex-1">

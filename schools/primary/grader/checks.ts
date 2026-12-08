@@ -114,7 +114,11 @@ export type Check = Base &
         /** These lines were said in this order, possibly with others between. */
         kind: "dialogue";
         scenario: string;
-        lines: { sprite: string; text?: string }[];
+        /**
+         * Who says what, in order. A line without `sprite` is "someone other
+         * than whoever said the line before" — the child picks their own hero.
+         */
+        lines: { sprite?: string; text?: string }[];
         /**
          * Each matched line starts at least this many frames after the one
          * before — the next speaker waits instead of talking over.
@@ -256,8 +260,10 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
     case "dialogue": {
       let i = 0;
       let last = -Infinity;
-      const fits = (said: (typeof run.says)[number], line: { sprite: string; text?: string }) =>
-        said.sprite === line.sprite && (line.text === undefined || norm(said.text) === norm(line.text));
+      let lastSprite: string | null = null;
+      const fits = (said: (typeof run.says)[number], line: { sprite?: string; text?: string }) =>
+        (line.sprite === undefined ? said.sprite !== lastSprite : said.sprite === line.sprite) &&
+        (line.text === undefined || norm(said.text) === norm(line.text));
       for (const [k, said] of run.says.entries()) {
         const line = check.lines[i];
         if (!line) break;
@@ -270,6 +276,7 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
         }
         if (check.minGap !== undefined && said.frame - last < check.minGap) continue;
         last = said.frame;
+        lastSprite = said.sprite;
         i++;
       }
       return i === check.lines.length;

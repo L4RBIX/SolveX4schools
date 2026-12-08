@@ -119,6 +119,12 @@ export type PrimaryTask = ScratchTask | ChoiceTask | OrderTask | MatchTask | Lea
  */
 export interface Sor {
   number: 1 | 2 | null;
+  /**
+   * A СОЧ (the term summative, ТЖБ) rather than a section СОР (БЖБ). It runs
+   * the same way — no hints, one answer, opened by the teacher — and is shown
+   * and exported under its own name.
+   */
+  term?: true;
   /** The section it closes, as the KTP names it, e.g. "3.3А Алгоритмы в Scratch". */
   section: Localized;
   criteria: {
