@@ -22,7 +22,7 @@ cd ~/solvex4schools-scratch && git log --oneline -5 && npx vitest run tests/prim
 | D. Демо для директора + вкладка «Соответствие КТП» | готово | 830c94d |
 | E. Production readiness | готово (подробно — `PRODUCTION.md`) | см. git log «primary: production readiness» |
 | G. Визуальный контент | готово | см. git log «primary: visual content» |
-| H. AI Gateway | не начат | |
+| H. AI Gateway (mock, без платных API) | готово (подробно — `AI_GATEWAY.md`) | см. git log «primary: AI gateway» |
 
 ## A. Вход учеников (готово)
 
@@ -116,10 +116,26 @@ cd ~/solvex4schools-scratch && git log --oneline -5 && npx vitest run tests/prim
   - g1-41-name: «Мысық», «Ит», «Көбелек»;
   - g1-47-learn: «Жалаушаны бас», «Қара», «Тапсырмамен салыстыр».
 
+## H. AI-шлюз «Объясни по-другому» (готово, только mock)
+
+- `schools/primary/ai/`.
+  - OpenAI-совместимый клиент с пресетами Qwen и DeepSeek, переключение через `PRIMARY_AI_PROVIDER`.
+  - Mock-провайдер без сети.
+  - По умолчанию `none`: кнопки нет.
+- Роут `POST /api/primary/explain/[taskId]`.
+  - Только ученик, только после своей неудачной попытки (читается из БД), не в пробных.
+  - Ничего не пишет и не меняет вердикт.
+  - Лимит 3 подряд / 30 в час на ученика, бюджет токенов на школу.
+- В модель уходят только текст урока и обратная связь грейдера. Имени, id, проекта ребёнка и ответа там нет; это проверено тестом, в том числе на уровне роута.
+- Ответ — JSON, проверяется на язык, длину, код и утечку ответа. При любом сбое ребёнок получает подсказку урока.
+- Тесты: `ai-explain` (18), `ai-explain-route` (6). Тест сразу поймал баг: `\w` не матчит кириллицу, и «Правильный ответ — …» проходил. Исправлено.
+- Браузер (демо, 2А, mock): кнопка появляется после ошибки, ответ приходит на ru и kk. Без переменной кнопки нет, API отдаёт 404.
+- **Реальные API не вызывались, ключей нет.** Новые kk-строки — в `KAZAKH_REVIEW.md`.
+
 ## Результаты тестов (последний прогон)
 
 - `npm run check` целиком (lint → tsc → curriculum:validate → curriculum:test-content → весь vitest → `next build` → check:bundle) — **EXIT 0**: 181 файл тестов, 8128 passed, 24 skipped; eslint 0 ошибок (50 старых предупреждений не в модулях начальной школы).
-- `npx vitest run tests/primary` — 1147 passed, 1 skipped (после G).
+- `npx vitest run tests/primary` — 1171 passed, 1 skipped (после H).
 - Нагрузка 25/50/100 и E2E 170/170 — см. `PRODUCTION.md`.
 - Попутно найдено при полном прогоне (мои же этапы B/C, которые я проверял только `tests/primary`): `tests/school/theme` (захардкоженный белый в `/primary` и в листе печати) и `tests/teacher/visual-discipline` (строка `grade:` = номер класса в странице кабинета). Исправлено: токен `b-on-fill`, лист печати — в BASELINE как бумага, сборка вида КТП перенесена в `coverage.ts` (`ktpView()`).
 - ESLint падал по памяти на сборке редактора в `public/scratch` (17 МБ в одной строке) — добавлены `public/scratch/**` и `vendor/scratch/**` в ignores, как уже было для pyodide.
@@ -134,7 +150,7 @@ cd ~/solvex4schools-scratch && git log --oneline -5 && npx vitest run tests/prim
 - Экран 1024 px: GUI Scratch всё равно требует 1024 → при свёрнутой колонке справа срезается ~56 px панели спрайтов.
 - Автоозвучка не включена намеренно (25 детей без наушников); озвучка — по кнопке.
 
-H (AI-шлюз), финальный отчёт F.
+Финальный отчёт F.
 
 - Кабинет учителя только на русском (детские экраны ru/kk).
 - «Живой» прогресс — опрос раз в 15 с, не push.

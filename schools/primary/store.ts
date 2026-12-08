@@ -221,3 +221,18 @@ export async function latestSubmission(sql: SqlExecutor, userId: string, taskId:
   );
   return r.rows[0]?.sb3 ?? null;
 }
+
+/** The child's last check on a task: what "explain it another way" rewords. */
+export async function latestAttempt(
+  sql: SqlExecutor,
+  userId: string,
+  taskId: string,
+): Promise<{ passed: boolean; result: unknown } | null> {
+  const r = await sql.query<{ passed: boolean; result: unknown }>(
+    `select passed, result from primary_attempts where user_id = $1 and task_id = $2 order by created_at desc limit 1`,
+    [userId, taskId],
+  );
+  const row = r.rows[0];
+  if (!row) return null;
+  return { passed: row.passed, result: typeof row.result === "string" ? JSON.parse(row.result) : row.result };
+}

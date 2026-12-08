@@ -13,6 +13,8 @@ it.** This file says where the text lives and what to look for first.
 | Lesson player buttons and messages | `src/components/primary/lesson-player.tsx`, the `UI` table | ~35 |
 | Lesson list page | `src/app/primary/page.tsx`, the `T` table | ~14 |
 | "Scratch is opening" line | `src/components/primary/scratch-frame.tsx` | 1 |
+| Picture captions and "show me" steps (stage G) | `g1-41` («Мысық», «Ит», «Көбелек»), `g1-47` («Жалаушаны бас», «Қара», «Тапсырмамен салыстыр»), hints of `g1-43-button` and `g2-41-menu` | ~8 |
+| "Explain it another way" (stage H) | `UI.explain` / `UI.explaining` in the player; the mock provider's opener «Асықпай, тағы бір рет қарайық.» in `schools/primary/ai/provider.ts` | 3 |
 
 Learning-objective wording (ЦО) comes from the KTP files and should match the
 official Kazakh КТП where the school has it.
@@ -76,7 +78,13 @@ official Kazakh КТП where the school has it.
    Check that they match how the school names its СОР and СОЧ in Kazakh.
 4. **Robotics terms** (датчик, жанасу датчигі, қашықтық датчигі, мотор,
    жылдамдық) against the school's robotics kit and textbook.
-5. **Suffixes after numbers and Latin letters** («x: -30-ға», «10-ға»). The
+5. **What a real model writes in Kazakh.** With `PRIMARY_AI_PROVIDER` set to
+   qwen or deepseek, the "explain it another way" text is model-written, live.
+   It is checked for Kazakh letters, length and answer leaks, never for good
+   Kazakh. Before turning a real provider on for kk classes, have the reviewer
+   read about 30 real answers. The ops log keeps no text, so collect them on a
+   test class.
+6. **Suffixes after numbers and Latin letters** («x: -30-ға», «10-ға»). The
    AI's vowel harmony is often wrong here.
 
 ## How to fix and verify

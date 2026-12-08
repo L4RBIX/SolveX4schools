@@ -143,6 +143,34 @@ export const config = {
   },
 
   /**
+   * "Explain it another way" for the primary school (grades 1–5).
+   *
+   * Off unless chosen: `none` hides the button and the platform is exactly
+   * what it is without it. `mock` answers from the lesson's own hint, with no
+   * network, for development and the demo. `qwen` and `deepseek` are the same
+   * OpenAI-compatible client with different defaults; either needs
+   * PRIMARY_AI_API_KEY, and nothing is sent anywhere until an operator sets
+   * one. What a request carries is in `schools/primary/ai/explain.ts`: the
+   * lesson's own text and the grader's own feedback — never a name, an id or
+   * the child's work.
+   */
+  primaryAi: {
+    provider: (env("PRIMARY_AI_PROVIDER") ?? "none") as "none" | "mock" | "qwen" | "deepseek",
+    apiKey: env("PRIMARY_AI_API_KEY"),
+    /** Overrides the provider's default endpoint (an OpenAI-compatible `/v1` base). */
+    baseUrl: env("PRIMARY_AI_BASE_URL"),
+    model: env("PRIMARY_AI_MODEL"),
+    /** A child waits for this, so it is short; past it the hint is shown instead. */
+    timeoutMs: intEnv("PRIMARY_AI_TIMEOUT_MS", 8_000),
+    maxOutputTokens: intEnv("PRIMARY_AI_MAX_OUTPUT_TOKENS", 200),
+    /** Per child: a burst of 3, then one every 2 minutes. */
+    perLearnerBurst: intEnv("PRIMARY_AI_PER_LEARNER_BURST", 3),
+    perLearnerPerHour: intEnv("PRIMARY_AI_PER_LEARNER_PER_HOUR", 30),
+    /** Per school, in tokens (prompt + answer), refilled evenly over 30 days. */
+    monthlyTokensPerSchool: intEnv("PRIMARY_AI_MONTHLY_TOKENS_PER_SCHOOL", 2_000_000),
+  },
+
+  /**
    * The pilot's single school and class.
    *
    * A placeholder for enrolment, and deliberately a crude one: every subject is
@@ -482,6 +510,12 @@ export function assertProductionConfig(): string[] {
   }
   if (config.nova.provider === "deepseek" && !config.nova.apiKey) {
     problems.push("NOVA_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set.");
+  }
+  if (!["none", "mock", "qwen", "deepseek"].includes(config.primaryAi.provider)) {
+    problems.push(`PRIMARY_AI_PROVIDER=${config.primaryAi.provider} is not one of none, mock, qwen, deepseek.`);
+  }
+  if ((config.primaryAi.provider === "qwen" || config.primaryAi.provider === "deepseek") && !config.primaryAi.apiKey) {
+    problems.push(`PRIMARY_AI_PROVIDER=${config.primaryAi.provider} but PRIMARY_AI_API_KEY is not set.`);
   }
   problems.push(...executionProviderProblems(config.environment, config.exec));
   return problems;

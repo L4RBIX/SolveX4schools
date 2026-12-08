@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button3D } from "@/components/brilliant/lesson/button-3d";
 import type {
   PublicChoiceTask, PublicLearnTask, PublicLesson, PublicMatchTask, PublicOrderTask, PublicScratchTask, PublicTask,
@@ -58,6 +58,9 @@ const UI = {
     kk: "Сынақ тест — бұл баға емес, жаттығу. Қателессең — кеңесті оқып, қайта байқап көр. Соңында талдау болады.",
   },
   review: { ru: "Разбор", kk: "Талдау" },
+  // kk: AI-written, for native review (KAZAKH_REVIEW.md)
+  explain: { ru: "Объясни по-другому", kk: "Басқаша түсіндірші" },
+  explaining: { ru: "Думаю…", kk: "Ойланып жатырмын…" },
   reviewTitle: { ru: "Разбор пробного теста", kk: "Сынақ тестінің талдауы" },
   reviewIntro: {
     ru: "Вот что получилось. Где стоит повторить — открой задание ещё раз или вернись к уроку.",
@@ -96,9 +99,11 @@ interface Props {
   backHref: string;
   /** Opaque per-learner key for the offline copy of projects; null in preview. */
   backupScope: string | null;
+  /** "Explain it another way" is switched on for this deployment (PRIMARY_AI_PROVIDER). */
+  aiHelp?: boolean;
 }
 
-export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore, revisit, objectiveNames, mode, initialLocale, backHref, backupScope }: Props) {
+export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore, revisit, objectiveNames, mode, initialLocale, backHref, backupScope, aiHelp = false }: Props) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [passed, setPassed] = useState(() => new Set(passedBefore));
   const firstOpen = lesson.tasks.findIndex((t) => !passedBefore.includes(t.id));
@@ -123,7 +128,11 @@ export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore,
     onTried: () => setTries((t) => ({ ...t, [task.id]: (t[task.id] ?? 0) + 1 })),
   };
 
+  // A learner's own lessons only: a mock test keeps to its hints, a teacher's preview records no attempt to explain.
+  const explainFor = aiHelp && mode === "learner" && !mock && !reviewing ? task.id : null;
+
   return (
+    <ExplainContext.Provider value={explainFor}>
     <div className="flex h-dvh flex-col bg-b-bg font-b-sans text-b-fg">
       <header className="flex h-16 shrink-0 items-center gap-4 border-b border-b-border px-4 md:px-6">
         <Link href={backHref} className="shrink-0 whitespace-nowrap text-[15px] font-medium text-b-text-2 hover:text-b-fg">
@@ -219,6 +228,7 @@ export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore,
         )}
       </main>
     </div>
+    </ExplainContext.Provider>
   );
 }
 
@@ -276,6 +286,63 @@ async function postCheck(taskId: string, body: BodyInit, contentType: string): P
   }
 }
 
+/** The task "explain it another way" may be asked about, or null when it is off here. */
+const ExplainContext = createContext<string | null>(null);
+
+/**
+ * After a failed check: the same nudge in other words, from the AI gateway.
+ * The server reads the failed attempt itself and falls back to the lesson's
+ * hint on any trouble, so whatever comes back is safe to show.
+ */
+function ExplainMore({ check, locale }: { check: CheckState; locale: Locale }) {
+  const taskId = useContext(ExplainContext);
+  type State = { s: "idle" } | { s: "loading" } | { s: "shown"; text: string } | { s: "error"; message: Localized };
+  const [held, hold] = useState<{ of: CheckState; locale: Locale; state: State } | null>(null);
+  // Tied to the check it explains: a new check is a new mistake, and the old explanation no longer applies.
+  const state: State = held && held.of === check && held.locale === locale ? held.state : { s: "idle" };
+  const setState = (next: State) => hold({ of: check, locale, state: next });
+  if (!taskId) return null;
+
+  const ask = async () => {
+    setState({ s: "loading" });
+    try {
+      const res = await fetch(`/api/primary/explain/${encodeURIComponent(taskId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ locale }),
+      });
+      if (res.status === 429) return setState({ s: "error", message: UI.slowDown });
+      if (!res.ok) return setState({ s: "error", message: UI.network });
+      const data = (await res.json()) as { text: string };
+      setState({ s: "shown", text: data.text });
+    } catch {
+      setState({ s: "error", message: UI.network });
+    }
+  };
+
+  if (state.s === "shown") {
+    return (
+      <p data-explain className="mt-3 flex items-start gap-2 rounded-xl bg-b-bg/60 px-4 py-3">
+        <span aria-hidden>💡</span>
+        <span>{state.text}</span>
+      </p>
+    );
+  }
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={ask}
+        disabled={state.s === "loading"}
+        className="rounded-full border-2 border-b-border bg-b-elevated px-4 py-2 text-[16px] font-medium hover:border-b-fg/40 disabled:opacity-60"
+      >
+        💡 {L(state.s === "loading" ? UI.explaining : UI.explain, locale)}
+      </button>
+      {state.s === "error" && <p className="mt-2 text-[15px]">{L(state.message, locale)}</p>}
+    </div>
+  );
+}
+
 function Feedback({ check, locale }: { check: CheckState; locale: Locale }) {
   if (check.state === "done" && check.verdict.passed) {
     return (
@@ -289,6 +356,7 @@ function Feedback({ check, locale }: { check: CheckState; locale: Locale }) {
       <div role="status" className="rounded-2xl bg-b-warn-cta/15 px-5 py-4 text-[17px] leading-[26px]">
         <p className="font-semibold">{L(UI.tryAgain, locale)}</p>
         {check.verdict.feedback && <p className="mt-1">{L(check.verdict.feedback, locale)}</p>}
+        <ExplainMore check={check} locale={locale} />
       </div>
     );
   }
