@@ -113,27 +113,17 @@ export interface LearnTask extends TaskBase {
 export type PrimaryTask = ScratchTask | ChoiceTask | OrderTask | MatchTask | LearnTask;
 
 /**
- * A СОР (summative assessment for a section) as the school's assessment
- * guide frames it: per objective, an assessment criterion and descriptors
- * worth points. A descriptor with `task` is scored by the platform (the
- * child's task passed → the points); one without is the teacher's to mark —
- * building a real robot, presenting a project.
+ * What a mock test prepares for. SolveX does not run the school's СОР or СОЧ
+ * — those stay with the school and its own forms. A mock is practice shaped
+ * like the real thing: the same objectives from the KTP, with hints, retries
+ * and a review of what to go back to. It records no marks.
  */
-export interface Sor {
+export interface Prep {
+  /** "sor" — a section СОР (БЖБ); "soch" — the term СОЧ (ТЖБ). */
+  for: "sor" | "soch";
   number: 1 | 2 | null;
-  /**
-   * A СОЧ (the term summative, ТЖБ) rather than a section СОР (БЖБ). It runs
-   * the same way — no hints, one answer, opened by the teacher — and is shown
-   * and exported under its own name.
-   */
-  term?: true;
-  /** The section it closes, as the KTP names it, e.g. "3.3А Алгоритмы в Scratch". */
+  /** The section it prepares for, as the KTP names it, e.g. "3.3А Алгоритмы в Scratch". */
   section: Localized;
-  criteria: {
-    objective: string;
-    criterion: Localized;
-    descriptors: { id: string; text: Localized; points: number; task?: string }[];
-  }[];
 }
 
 export interface PrimaryLesson {
@@ -147,11 +137,11 @@ export interface PrimaryLesson {
   title: Localized;
   objectives: string[];
   /**
-   * "review" — the KTP's Повторение; "sor" — a СОР: no hints, one answer per
-   * question, and points per descriptor.
+   * "review" — the KTP's Повторение; "mock" — a practice test on the KTP row
+   * of a СОР or СОЧ (see `Prep`). Every kind keeps hints and retries.
    */
-  kind?: "lesson" | "review" | "sor";
-  sor?: Sor;
+  kind?: "lesson" | "review" | "mock";
+  prep?: Prep;
   /** One emoji for the lesson card — what a six-year-old recognises the lesson by. */
   icon?: string;
   tasks: PrimaryTask[];

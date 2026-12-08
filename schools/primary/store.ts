@@ -207,56 +207,9 @@ export async function setLessonState(
   );
 }
 
-/** Lessons are open unless closed; a СОР is closed until opened. */
-export function isLessonOpen(lesson: { id: string; kind?: string }, states: Map<string, boolean>): boolean {
-  return states.get(lesson.id) ?? lesson.kind !== "sor";
-}
-
-/* --------------------------------------------------------------- СОР marks */
-
-export interface SorMark {
-  userId: string;
-  lessonId: string;
-  descriptorId: string;
-  points: number;
-}
-
-export async function sorMarks(sql: SqlExecutor, schoolId: string, classId: string): Promise<SorMark[]> {
-  const r = await sql.query<{ user_id: string; lesson_id: string; descriptor_id: string; points: number }>(
-    `select user_id, lesson_id, descriptor_id, points from primary_sor_marks where school_id = $1 and class_id = $2`,
-    [schoolId, classId],
-  );
-  return r.rows.map((m) => ({ userId: m.user_id, lessonId: m.lesson_id, descriptorId: m.descriptor_id, points: m.points }));
-}
-
-export async function setSorMark(
-  sql: SqlExecutor,
-  m: SorMark & { schoolId: string; classId: string; by: string },
-) {
-  await sql.query(
-    `insert into primary_sor_marks (school_id, class_id, user_id, lesson_id, descriptor_id, points, marked_by)
-     values ($1, $2, $3, $4, $5, $6, $7)
-     on conflict (user_id, lesson_id, descriptor_id)
-       do update set points = excluded.points, marked_by = excluded.marked_by, marked_at = now()`,
-    [m.schoolId, m.classId, m.userId, m.lessonId, m.descriptorId, m.points, m.by],
-  );
-}
-
-export async function clearSorMark(sql: SqlExecutor, userId: string, lessonId: string, descriptorId: string) {
-  await sql.query(`delete from primary_sor_marks where user_id = $1 and lesson_id = $2 and descriptor_id = $3`, [
-    userId,
-    lessonId,
-    descriptorId,
-  ]);
-}
-
-/** How many times this learner has checked this task. */
-export async function attemptCount(sql: SqlExecutor, userId: string, taskId: string): Promise<number> {
-  const r = await sql.query<{ n: number }>(
-    `select count(*)::int as n from primary_attempts where user_id = $1 and task_id = $2`,
-    [userId, taskId],
-  );
-  return r.rows[0]?.n ?? 0;
+/** Lessons are open unless the teacher has closed one for the class. */
+export function isLessonOpen(lesson: { id: string }, states: Map<string, boolean>): boolean {
+  return states.get(lesson.id) ?? true;
 }
 
 /** The learner's latest submitted project for a task — what the teacher opens. */

@@ -42,13 +42,13 @@ export function gradesFor(viewer: PrimaryViewer): Grade[] {
 }
 
 /**
- * canOpen, and for a learner also "has the teacher not closed it" — a СОР is
- * closed until the teacher opens it. Preview sees everything.
+ * canOpen, and for a learner also "has the teacher not closed it" for their
+ * class. Preview sees everything.
  */
 export async function canOpenNow(viewer: PrimaryViewer, lesson: PrimaryLesson): Promise<boolean> {
   if (!canOpen(viewer, lesson)) return false;
   if (viewer.mode === "preview") return true;
-  if (!viewer.placement.classId) return lesson.kind !== "sor";
+  if (!viewer.placement.classId) return true;
   const { sql } = await getStoreHandle();
   return isLessonOpen(lesson, await lessonStates(sql, viewer.placement.schoolId, viewer.placement.classId));
 }

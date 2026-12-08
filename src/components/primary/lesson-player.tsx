@@ -26,8 +26,6 @@ type CheckState =
   | { state: "idle" }
   | { state: "checking" }
   | { state: "done"; verdict: Verdict }
-  /** A СОР answer was taken; whether it was right is not shown. */
-  | { state: "accepted" }
   | { state: "error"; message: Localized };
 
 const UI = {
@@ -52,53 +50,80 @@ const UI = {
   listen: { ru: "Послушать задание", kk: "Тапсырманы тыңдау" },
   understood: { ru: "Понятно!", kk: "Түсінікті!" },
   matchLeft: { ru: "Нажми на картинку слева, потом — на ответ справа", kk: "Алдымен сол жақтағы суретті, содан кейін оң жақтағы жауапты бас" },
-  sorBanner: {
-    ru: "СОР: подсказок нет, на каждый вопрос отвечаешь один раз. Не спеши.",
-    kk: "БЖБ: кеңес жоқ, әр сұраққа бір рет жауап бересің. Асықпа.",
+  mockBanner: {
+    ru: "Пробный тест — это тренировка, а не оценка. Ошибся — прочитай подсказку и попробуй ещё раз. В конце будет разбор.",
+    kk: "Сынақ тест — бұл баға емес, жаттығу. Қателессең — кеңесті оқып, қайта байқап көр. Соңында талдау болады.",
   },
-  sochBanner: {
-    ru: "СОЧ: подсказок нет, на каждый вопрос отвечаешь один раз. Не спеши.",
-    kk: "ТЖБ: кеңес жоқ, әр сұраққа бір рет жауап бересің. Асықпа.",
+  review: { ru: "Разбор", kk: "Талдау" },
+  reviewTitle: { ru: "Разбор пробного теста", kk: "Сынақ тестінің талдауы" },
+  reviewIntro: {
+    ru: "Вот что получилось. Где стоит повторить — открой задание ещё раз или вернись к уроку.",
+    kk: "Міне, не шықты. Қайталау керек жерде — тапсырманы қайта аш немесе сабаққа орал.",
   },
-  accepted: { ru: "Ответ принят.", kk: "Жауап қабылданды." },
+  firstTry: { ru: "с первого раза", kk: "бірінші реттен" },
+  afterTries: { ru: "получилось с попытки №", kk: "шықты, талпыныс №" },
+  notYet: { ru: "ещё не получилось", kk: "әлі шықпады" },
+  notStarted: { ru: "не начато", kk: "басталмаған" },
+  mastered: { ru: "Получается", kk: "Шығып жатыр" },
+  practise: { ru: "Стоит повторить", kk: "Қайталаған жөн" },
+  withTries: { ru: "Получилось не сразу", kk: "Бірден шықпады" },
+  untouched: { ru: "Не начато", kk: "Басталмаған" },
+  openTask: { ru: "Открыть задание", kk: "Тапсырманы ашу" },
+  backToLesson: { ru: "Повторить урок", kk: "Сабақты қайталау" },
   download: { ru: "💾 Сохранить на компьютер", kk: "💾 Компьютерге сақтау" },
   upload: { ru: "📂 Открыть с компьютера", kk: "📂 Компьютерден ашу" },
   badFile: { ru: "Это не проект Scratch. Выбери файл .sb3.", kk: "Бұл Scratch жобасы емес. .sb3 файлын таңда." },
-  sorNotYet: { ru: "Пока не все требования выполнены. Проверь программу ещё раз.", kk: "Әзірге барлық талап орындалмады. Бағдарламаны қайта тексер." },
 } satisfies Record<string, Localized>;
 
 interface Props {
   lesson: PublicLesson;
   /** Task ids this learner has passed before. */
   passed: string[];
+  /** Checks so far per task id — the mock test's review reads them. */
+  tries: Record<string, number>;
+  /** For a mock test: the lesson that teaches each objective, to go back to. */
+  revisit: Record<string, { id: string; title: Localized }>;
+  /** Objective code → its wording in the curriculum. */
+  objectiveNames: Record<string, Localized>;
   mode: "learner" | "preview";
   initialLocale: Locale;
   backHref: string;
 }
 
-export function LessonPlayer({ lesson, passed: passedBefore, mode, initialLocale, backHref }: Props) {
+export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore, revisit, objectiveNames, mode, initialLocale, backHref }: Props) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [passed, setPassed] = useState(() => new Set(passedBefore));
   const firstOpen = lesson.tasks.findIndex((t) => !passedBefore.includes(t.id));
   const [index, setIndex] = useState(firstOpen === -1 ? 0 : firstOpen);
-  const task = lesson.tasks[index];
+  const [tries, setTries] = useState(triesBefore);
+  const mock = lesson.kind === "mock";
+  /** A mock test has one more step after its tasks: the review. */
+  const reviewing = mock && index === lesson.tasks.length;
+  const task = lesson.tasks[Math.min(index, lesson.tasks.length - 1)];
   const allDone = lesson.tasks.every((t) => passed.has(t.id));
 
   const markPassed = useCallback((id: string) => setPassed((p) => new Set(p).add(id)), []);
-  const next = index < lesson.tasks.length - 1 ? () => setIndex(index + 1) : null;
-  const sor = lesson.kind === "sor";
+  const next = index < lesson.tasks.length - 1 ? () => setIndex(index + 1) : mock ? () => setIndex(lesson.tasks.length) : null;
   /** Grades 1–2: bigger type, bigger targets, the voice button up front. */
   const young = lesson.grade <= 2;
-  const common = { locale, sor, young, onNext: next, allDone, onPassed: () => markPassed(task.id) };
+  const common = {
+    locale,
+    young,
+    onNext: next,
+    allDone,
+    onPassed: () => markPassed(task.id),
+    onTried: () => setTries((t) => ({ ...t, [task.id]: (t[task.id] ?? 0) + 1 })),
+  };
 
   return (
     <div className="flex h-dvh flex-col bg-b-bg font-b-sans text-b-fg">
       <header className="flex h-16 shrink-0 items-center gap-4 border-b border-b-border px-4 md:px-6">
-        <Link href={backHref} className="text-[15px] font-medium text-b-text-2 hover:text-b-fg">
+        <Link href={backHref} className="shrink-0 whitespace-nowrap text-[15px] font-medium text-b-text-2 hover:text-b-fg">
           ← {L(UI.back, locale)}
         </Link>
-        <h1 className="min-w-0 truncate text-[17px] font-semibold">{L(lesson.title, locale)}</h1>
-        <nav aria-label="Задания" className="ml-auto flex items-center gap-2">
+        <h1 className="min-w-24 flex-1 truncate text-[17px] font-semibold">{L(lesson.title, locale)}</h1>
+        {/* A fourteen-task mock test is wider than a tablet: the steps scroll, the language switch stays. */}
+        <nav aria-label="Задания" className="flex min-w-0 items-center gap-2 overflow-x-auto px-1 py-1.5">
           {lesson.tasks.map((t, i) => (
             <button
               key={t.id}
@@ -107,7 +132,7 @@ export function LessonPlayer({ lesson, passed: passedBefore, mode, initialLocale
               aria-current={i === index ? "step" : undefined}
               aria-label={`${i + 1}. ${L(t.title, locale)}${passed.has(t.id) ? " ✓" : ""}`}
               className={[
-                "flex size-9 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums transition-colors",
+                "flex size-9 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums transition-colors",
                 passed.has(t.id) ? "bg-b-green text-b-on-fill" : "bg-b-fg/8 text-b-fg",
                 i === index ? "ring-2 ring-b-fg ring-offset-2 ring-offset-b-bg" : "",
               ].join(" ")}
@@ -116,7 +141,20 @@ export function LessonPlayer({ lesson, passed: passedBefore, mode, initialLocale
             </button>
           ))}
         </nav>
-        <div className="flex overflow-hidden rounded-full border border-b-border text-[13px] font-semibold">
+        {mock && (
+          <button
+            type="button"
+            onClick={() => setIndex(lesson.tasks.length)}
+            aria-current={reviewing ? "step" : undefined}
+            className={[
+              "flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-b-fg/8 px-3 text-[14px] font-semibold",
+              reviewing ? "ring-2 ring-b-fg ring-offset-2 ring-offset-b-bg" : "",
+            ].join(" ")}
+          >
+            <span aria-hidden>📋</span>{L(UI.review, locale)}
+          </button>
+        )}
+        <div className="flex shrink-0 overflow-hidden rounded-full border border-b-border text-[13px] font-semibold">
           {(["ru", "kk"] as const).map((l) => (
             <button
               key={l}
@@ -137,12 +175,23 @@ export function LessonPlayer({ lesson, passed: passedBefore, mode, initialLocale
       {mode === "preview" && (
         <p className="shrink-0 bg-b-purple/10 px-6 py-2 text-[14px] text-b-purple">{L(UI.preview, locale)}</p>
       )}
-      {sor && (
-        <p className="shrink-0 bg-b-warn-cta/15 px-6 py-2 text-[15px] font-medium">{L(lesson.sor?.term ? UI.sochBanner : UI.sorBanner, locale)}</p>
+      {mock && !reviewing && (
+        <p className="shrink-0 bg-b-blue/10 px-6 py-2 text-[15px] font-medium">{L(UI.mockBanner, locale)}</p>
       )}
 
       <main className="min-h-0 flex-1">
-        {task.kind === "scratch" ? (
+        {reviewing ? (
+          <MockReview
+            lesson={lesson}
+            passed={passed}
+            tries={tries}
+            revisit={revisit}
+            objectiveNames={objectiveNames}
+            locale={locale}
+            young={young}
+            onOpen={setIndex}
+          />
+        ) : task.kind === "scratch" ? (
           <ScratchTaskView key={task.id} task={task} mode={mode} passed={passed.has(task.id)} {...common} />
         ) : (
           <div className="h-full overflow-y-auto">
@@ -167,9 +216,10 @@ export function LessonPlayer({ lesson, passed: passedBefore, mode, initialLocale
 
 interface ViewProps {
   locale: Locale;
-  sor: boolean;
   young: boolean;
   onPassed: () => void;
+  /** Called after every check that reached the grader, passed or not. */
+  onTried: () => void;
   onNext: (() => void) | null;
   allDone: boolean;
 }
@@ -198,7 +248,7 @@ function TaskHeader({ task, locale, young, compact }: { task: PublicTask; locale
 
 /* ------------------------------------------------------------------ check */
 
-async function postCheck(taskId: string, body: BodyInit, contentType: string, sor = false): Promise<CheckState> {
+async function postCheck(taskId: string, body: BodyInit, contentType: string): Promise<CheckState> {
   try {
     const res = await fetch(`/api/primary/check/${encodeURIComponent(taskId)}`, {
       method: "POST",
@@ -209,31 +259,15 @@ async function postCheck(taskId: string, body: BodyInit, contentType: string, so
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       return { state: "error", message: data.error === "grader_busy" ? UI.busy : UI.network };
     }
-    if (res.status === 409) return { state: "accepted" };
     if (!res.ok) return { state: "error", message: UI.network };
     const data = (await res.json()) as Verdict;
-    if (sor && contentType === "application/json") return { state: "accepted" };
     return { state: "done", verdict: { passed: data.passed, feedback: data.feedback } };
   } catch {
     return { state: "error", message: UI.network };
   }
 }
 
-function Feedback({ check, locale, sor }: { check: CheckState; locale: Locale; sor?: boolean }) {
-  if (check.state === "accepted") {
-    return (
-      <div role="status" className="rounded-2xl bg-b-fg/8 px-5 py-4 text-[17px] leading-[26px] font-medium">
-        {L(UI.accepted, locale)}
-      </div>
-    );
-  }
-  if (check.state === "done" && !check.verdict.passed && sor) {
-    return (
-      <div role="status" className="rounded-2xl bg-b-warn-cta/15 px-5 py-4 text-[17px] leading-[26px]">
-        {L(UI.sorNotYet, locale)}
-      </div>
-    );
-  }
+function Feedback({ check, locale }: { check: CheckState; locale: Locale }) {
   if (check.state === "done" && check.verdict.passed) {
     return (
       <div role="status" className="rounded-2xl bg-b-green/12 px-5 py-4 text-[17px] leading-[26px] font-medium text-b-green">
@@ -274,7 +308,7 @@ function CheckOrNext({
   allDone: boolean;
   locale: Locale;
 }) {
-  const passedNow = (check.state === "done" && check.verdict.passed) || check.state === "accepted";
+  const passedNow = check.state === "done" && check.verdict.passed;
   if (passedNow && onNext) {
     return (
       <Button3D variant="ok" onClick={onNext}>
@@ -301,18 +335,19 @@ function CheckOrNext({
 
 /* ----------------------------------------------------------------- choice */
 
-function ChoiceView({ task, locale, sor, young, onPassed, onNext, allDone }: ViewProps & { task: PublicChoiceTask }) {
+function ChoiceView({ task, locale, young, onPassed, onTried, onNext, allDone }: ViewProps & { task: PublicChoiceTask }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [check, setCheck] = useState<CheckState>({ state: "idle" });
 
   const submit = async () => {
     if (!picked) return;
     setCheck({ state: "checking" });
-    const result = await postCheck(task.id, JSON.stringify({ answer: picked }), "application/json", sor);
+    const result = await postCheck(task.id, JSON.stringify({ answer: picked }), "application/json");
     setCheck(result);
-    if (result.state === "accepted" || (result.state === "done" && result.verdict.passed)) onPassed();
+    if (result.state === "done") onTried();
+    if (result.state === "done" && result.verdict.passed) onPassed();
   };
-  const locked = (check.state === "done" && check.verdict.passed) || check.state === "accepted";
+  const locked = check.state === "done" && check.verdict.passed;
   /* All options pictured → big tiles a six-year-old can hit; otherwise a list. */
   const tiles = task.options.every((o) => o.picture);
 
@@ -353,7 +388,7 @@ function ChoiceView({ task, locale, sor, young, onPassed, onNext, allDone }: Vie
           );
         })}
       </div>
-      <Feedback check={check} locale={locale} sor={sor} />
+      <Feedback check={check} locale={locale} />
       <CheckOrNext check={check} canCheck={!!picked} onCheck={submit} onNext={onNext} allDone={allDone} locale={locale} />
     </div>
   );
@@ -361,18 +396,19 @@ function ChoiceView({ task, locale, sor, young, onPassed, onNext, allDone }: Vie
 
 /* ------------------------------------------------------------------ order */
 
-function OrderView({ task, locale, sor, young, onPassed, onNext, allDone }: ViewProps & { task: PublicOrderTask }) {
+function OrderView({ task, locale, young, onPassed, onTried, onNext, allDone }: ViewProps & { task: PublicOrderTask }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [check, setCheck] = useState<CheckState>({ state: "idle" });
   const byId = useMemo(() => new Map(task.steps.map((s) => [s.id, s])), [task.steps]);
-  const locked = (check.state === "done" && check.verdict.passed) || check.state === "accepted";
+  const locked = check.state === "done" && check.verdict.passed;
   const text = young ? "text-[21px]" : "text-[18px]";
 
   const submit = async () => {
     setCheck({ state: "checking" });
-    const result = await postCheck(task.id, JSON.stringify({ answer: chosen }), "application/json", sor);
+    const result = await postCheck(task.id, JSON.stringify({ answer: chosen }), "application/json");
     setCheck(result);
-    if (result.state === "accepted" || (result.state === "done" && result.verdict.passed)) onPassed();
+    if (result.state === "done") onTried();
+    if (result.state === "done" && result.verdict.passed) onPassed();
   };
 
   return (
@@ -441,7 +477,7 @@ function OrderView({ task, locale, sor, young, onPassed, onNext, allDone }: View
           </div>
         </section>
       )}
-      <Feedback check={check} locale={locale} sor={sor} />
+      <Feedback check={check} locale={locale} />
       <CheckOrNext
         check={check}
         canCheck={chosen.length === task.steps.length}
@@ -458,12 +494,12 @@ function OrderView({ task, locale, sor, young, onPassed, onNext, allDone }: View
 
 const PAIR_COLOURS = ["bg-b-blue", "bg-b-green", "bg-b-purple", "bg-b-warn-cta", "bg-b-fg"];
 
-function MatchView({ task, locale, sor, young, onPassed, onNext, allDone }: ViewProps & { task: PublicMatchTask }) {
+function MatchView({ task, locale, young, onPassed, onTried, onNext, allDone }: ViewProps & { task: PublicMatchTask }) {
   /** left id → right id */
   const [pairs, setPairs] = useState<Record<string, string>>({});
   const [active, setActive] = useState<string | null>(null);
   const [check, setCheck] = useState<CheckState>({ state: "idle" });
-  const locked = (check.state === "done" && check.verdict.passed) || check.state === "accepted";
+  const locked = check.state === "done" && check.verdict.passed;
   const colourOf = (leftId: string) => PAIR_COLOURS[task.left.findIndex((l) => l.id === leftId) % PAIR_COLOURS.length];
   const leftFor = (rightId: string) => Object.entries(pairs).find(([, r]) => r === rightId)?.[0];
   const text = young ? "text-[21px] leading-[28px]" : "text-[18px] leading-[26px]";
@@ -479,9 +515,10 @@ function MatchView({ task, locale, sor, young, onPassed, onNext, allDone }: View
 
   const submit = async () => {
     setCheck({ state: "checking" });
-    const result = await postCheck(task.id, JSON.stringify({ answer: pairs }), "application/json", sor);
+    const result = await postCheck(task.id, JSON.stringify({ answer: pairs }), "application/json");
     setCheck(result);
-    if (result.state === "accepted" || (result.state === "done" && result.verdict.passed)) onPassed();
+    if (result.state === "done") onTried();
+    if (result.state === "done" && result.verdict.passed) onPassed();
   };
 
   return (
@@ -547,7 +584,7 @@ function MatchView({ task, locale, sor, young, onPassed, onNext, allDone }: View
           {L(UI.reset, locale)}
         </button>
       )}
-      <Feedback check={check} locale={locale} sor={sor} />
+      <Feedback check={check} locale={locale} />
       <CheckOrNext
         check={check}
         canCheck={Object.keys(pairs).length === task.left.length}
@@ -619,11 +656,11 @@ function LearnView({ task, locale, young, onPassed, onNext, allDone, passed }: V
 function ScratchTaskView({
   task,
   locale,
-  sor,
   young,
   mode,
   passed,
   onPassed,
+  onTried,
   onNext,
   allDone,
 }: ViewProps & { task: PublicScratchTask; mode: "learner" | "preview"; passed: boolean }) {
@@ -712,6 +749,7 @@ function ScratchTaskView({
     void persist();
     const result = await postCheck(task.id, bytes, "application/x.scratch.sb3");
     setCheck(result);
+    if (result.state === "done") onTried();
     if (result.state === "done" && result.verdict.passed) onPassed();
   };
 
@@ -722,7 +760,7 @@ function ScratchTaskView({
         {passed && check.state === "idle" && (
           <p className="text-[15px] font-medium text-b-green">✓ {L(UI.passed, locale)}</p>
         )}
-        <Feedback check={check} locale={locale} sor={sor} />
+        <Feedback check={check} locale={locale} />
         <div className="mt-auto flex flex-col gap-3">
           <CheckOrNext
             check={check}
@@ -764,6 +802,105 @@ function ScratchTaskView({
         onReady={() => setReady(true)}
         className="min-w-0 flex-1"
       />
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------- mock review */
+
+/**
+ * The end of a mock test: per objective, how each of its tasks went, and
+ * where to go back to. It is the child's own review — no marks, no points;
+ * "with the 3rd try" is a fact about practice, not a grade.
+ */
+function MockReview({
+  lesson,
+  passed,
+  tries,
+  revisit,
+  objectiveNames,
+  locale,
+  young,
+  onOpen,
+}: {
+  lesson: PublicLesson;
+  passed: Set<string>;
+  tries: Record<string, number>;
+  revisit: Record<string, { id: string; title: Localized }>;
+  objectiveNames: Record<string, Localized>;
+  locale: Locale;
+  young: boolean;
+  onOpen: (index: number) => void;
+}) {
+  const status = (id: string) => {
+    const n = tries[id] ?? 0;
+    if (passed.has(id)) return n <= 1 ? { icon: "✅", text: L(UI.firstTry, locale), clean: true, done: true } : { icon: "✅", text: `${L(UI.afterTries, locale)}${n}`, clean: false, done: true };
+    return n > 0 ? { icon: "🔁", text: L(UI.notYet, locale), clean: false, done: false, tried: true } : { icon: "○", text: L(UI.notStarted, locale), clean: false, done: false, tried: false };
+  };
+  /*
+   * One verdict per objective, from what the child did — never from what they
+   * have not done yet. Solved after a hint is a success, said plainly; only a
+   * task tried and not solved asks for the lesson again.
+   */
+  const verdict = (ids: string[]) => {
+    const all = ids.map(status);
+    if (all.every((s) => s.clean)) return { label: UI.mastered, tone: "bg-b-green/15 text-b-green", back: false };
+    if (all.some((s) => !s.done && s.tried)) return { label: UI.practise, tone: "bg-b-warn-cta/20", back: true };
+    if (all.every((s) => !s.done)) return { label: UI.untouched, tone: "border border-b-border text-b-text-2", back: false };
+    if (all.every((s) => s.done)) return { label: UI.withTries, tone: "bg-b-blue/15 text-b-blue", back: true };
+    return { label: UI.untouched, tone: "border border-b-border text-b-text-2", back: false };
+  };
+  const graded = lesson.tasks.filter((t) => t.kind !== "learn");
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className={`mx-auto px-5 py-10 ${young ? "max-w-3xl" : "max-w-2xl"}`}>
+        <h2 className={`font-semibold tracking-[-0.01em] ${young ? "text-[30px] leading-[36px]" : "text-[26px] leading-[32px]"}`}>
+          {L(UI.reviewTitle, locale)}
+        </h2>
+        <p className="mt-3 text-[18px] leading-[28px] text-b-text-2">{L(UI.reviewIntro, locale)}</p>
+        <ul className="mt-8 flex flex-col gap-4">
+          {lesson.objectives.map((code) => {
+            const tasks = graded.filter((t) => t.objective === code);
+            if (tasks.length === 0) return null;
+            const v = verdict(tasks.map((t) => t.id));
+            const back = revisit[code];
+            return (
+              <li key={code} className="rounded-2xl border border-b-border p-5">
+                <div className="flex items-start gap-3">
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${v.tone}`}>
+                    {L(v.label, locale)}
+                  </span>
+                  <p className="min-w-0 flex-1 text-[16px] leading-[24px]">
+                    {objectiveNames[code] ? L(objectiveNames[code], locale) : code}
+                  </p>
+                </div>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {tasks.map((t) => {
+                    const s = status(t.id);
+                    return (
+                      <li key={t.id} className="flex items-center gap-3 text-[16px]">
+                        <span aria-hidden className="w-6 text-center">{s.icon}</span>
+                        <span className="min-w-0 flex-1">{L(t.title, locale)} <span className="text-b-text-2">— {s.text}</span></span>
+                        {!s.clean && (
+                          <button type="button" onClick={() => onOpen(lesson.tasks.indexOf(t))} className="shrink-0 text-[14px] font-medium text-b-blue underline">
+                            {L(UI.openTask, locale)}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {v.back && back && (
+                  <Link href={`/primary/${back.id}`} className="mt-3 inline-block text-[15px] font-medium text-b-blue underline">
+                    {L(UI.backToLesson, locale)}: {L(back.title, locale)}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }

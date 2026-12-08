@@ -21,10 +21,10 @@ describe("primary content holds to the KTP", () => {
   for (const lesson of LESSONS) {
     describe(lesson.id, () => {
       it("names a lesson of its own grade and only KTP objectives", () => {
-        // A СОР that shares its KTP row with a lesson ("СОР1. 3.3В Робототехника",
-        // "СОР2. Повторение") is its own entry, "g3-43-sor", next to "g3-43".
+        // A mock test on a KTP row it shares with a lesson ("СОР1. 3.3В
+        // Робототехника", "СОР2. Повторение") is its own entry, "g3-43-mock".
         const base = `g${lesson.grade}-${lesson.ktp[0]}`;
-        expect([base, ...(lesson.kind === "sor" ? [`${base}-sor`] : [])]).toContain(lesson.id);
+        expect([base, ...(lesson.kind === "mock" ? [`${base}-mock`] : [])]).toContain(lesson.id);
         for (const code of lesson.objectives) {
           expect(OBJECTIVES.has(code), code).toBe(true);
           expect(code.startsWith(`${lesson.grade}.`), code).toBe(true);
@@ -53,6 +53,24 @@ describe("primary content holds to the KTP", () => {
             expect(task.steps.length, task.id).toBeGreaterThanOrEqual(3);
             expect(new Set(task.steps.map((s) => s.id)).size, task.id).toBe(task.steps.length);
           }
+          if (task.kind === "match") {
+            expect(task.pairs.length, task.id).toBeGreaterThanOrEqual(3);
+            expect(new Set(task.pairs.map((p) => p.id)).size, task.id).toBe(task.pairs.length);
+            expect(new Set(task.pairs.map((p) => p.right.ru)).size, `${task.id}: two answers read the same`).toBe(task.pairs.length);
+          }
+        }
+      });
+
+      // Every task is practice: a wrong answer always gets a hint, in each
+      // language the lesson is written in.
+      it("gives every wrong answer a hint", () => {
+        const filled = (l: { ru: string; kk?: string }, where: string) => {
+          expect(l.ru.trim(), where).not.toBe("");
+          if (l.kk !== undefined) expect(l.kk.trim(), `${where} (kk)`).not.toBe("");
+        };
+        for (const task of lesson.tasks) {
+          if (task.kind === "choice" || task.kind === "order" || task.kind === "match") filled(task.hint, task.id);
+          if (task.kind === "scratch") task.checks.forEach((c, i) => filled(c.feedback, `${task.id} check ${i}`));
         }
       });
     });

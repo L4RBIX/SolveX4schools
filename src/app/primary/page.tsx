@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 /**
  * The primary home: this grade's lessons, in KTP order, with what is done.
  *
- * A learner sees their own grade, and a lesson the teacher has closed (a СОР
- * before its day) as closed. A teacher sees every grade (`?grade=`), in
+ * A learner sees their own grade, and a lesson the teacher has closed for
+ * the class as closed. A teacher sees every grade (`?grade=`), in
  * preview — the way to try a lesson before the class does — with the KTP
  * objective codes a child does not need.
  */
@@ -29,8 +29,8 @@ const T = {
   lessonsDone: { ru: "уроков пройдено", kk: "сабақ өтілді" },
   lessons: { ru: "Уроки", kk: "Сабақтар" },
   review: { ru: "Повторение", kk: "Қайталау" },
-  sor: { ru: "СОР", kk: "БЖБ" },
-  soch: { ru: "СОЧ", kk: "ТЖБ" },
+  mockSor: { ru: "Тренировка к СОР", kk: "БЖБ-ға дайындық" },
+  mockSoch: { ru: "Пробный СОЧ", kk: "Сынақ ТЖБ" },
   closed: { ru: "Откроет учитель", kk: "Мұғалім ашады" },
   none: { ru: "Уроков для этого класса пока нет.", kk: "Бұл сыныпқа әзірге сабақ жоқ." },
   tasks: { ru: "заданий", kk: "тапсырма" },
@@ -38,7 +38,7 @@ const T = {
   goOn: { ru: "Продолжить", kk: "Жалғастыру" },
 } satisfies Record<string, Localized>;
 
-const DEFAULT_ICON: Record<NonNullable<PrimaryLesson["kind"]>, string> = { lesson: "🧩", review: "🔁", sor: "📝" };
+const DEFAULT_ICON: Record<NonNullable<PrimaryLesson["kind"]>, string> = { lesson: "🧩", review: "🔁", mock: "🎯" };
 
 export default async function PrimaryHome({ searchParams }: { searchParams: Promise<{ grade?: string; lang?: string }> }) {
   const viewer = await primaryViewer();
@@ -61,9 +61,8 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
     done = await progressForLearner(sql, viewer.user.userId);
     states = await lessonStates(sql, viewer.placement.schoolId, viewer.placement.classId);
   }
-  const isDone = (lesson: PrimaryLesson, taskId: string) =>
-    lesson.kind === "sor" ? (done.get(taskId)?.tries ?? 0) > 0 : !!done.get(taskId)?.passed;
-  const finished = lessons.filter((l) => l.tasks.every((t) => isDone(l, t.id))).length;
+  const isDone = (taskId: string) => !!done.get(taskId)?.passed;
+  const finished = lessons.filter((l) => l.tasks.every((t) => isDone(t.id))).length;
   const dateFmt = new Intl.DateTimeFormat(locale === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long" });
 
   return (
@@ -115,7 +114,7 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
         <ol className="mt-6 flex flex-col gap-4">
           {lessons.map((lesson) => {
             const total = lesson.tasks.length;
-            const passed = lesson.tasks.filter((t) => isDone(lesson, t.id)).length;
+            const passed = lesson.tasks.filter((t) => isDone(t.id)).length;
             const complete = passed === total;
             const open = viewer.mode === "preview" || isLessonOpen(lesson, states);
             const kind = lesson.kind ?? "lesson";
@@ -127,7 +126,7 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
                   className={[
                     "flex shrink-0 items-center justify-center rounded-2xl",
                     young ? "size-[72px] text-[40px]" : "size-14 text-[30px]",
-                    complete ? "bg-b-green/15" : kind === "sor" ? "bg-b-warn-cta/20" : "bg-b-blue/12",
+                    complete ? "bg-b-green/15" : kind === "mock" ? "bg-b-purple/12" : "bg-b-blue/12",
                   ].join(" ")}
                 >
                   {complete ? "✅" : open ? (lesson.icon ?? DEFAULT_ICON[kind]) : "🔒"}
@@ -135,8 +134,8 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {kind !== "lesson" && (
-                      <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${kind === "sor" ? "bg-b-warn-cta/25" : "bg-b-fg/8"}`}>
-                        {L(kind === "sor" ? (lesson.sor?.term ? T.soch : T.sor) : T.review)}
+                      <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${kind === "mock" ? "bg-b-purple/15 text-b-purple" : "bg-b-fg/8"}`}>
+                        {L(kind === "mock" ? (lesson.prep?.for === "soch" ? T.mockSoch : T.mockSor) : T.review)}
                       </span>
                     )}
                     <p className={`font-semibold ${young ? "text-[22px] leading-[28px]" : "text-[19px] leading-[26px]"}`}>{L(lesson.title)}</p>

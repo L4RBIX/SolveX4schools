@@ -1,6 +1,6 @@
 import { project } from "../grader/build-project";
 import { publicTask } from "../answers";
-import type { ChoiceTask, LearnTask, Localized, MatchTask, OrderTask, Picture, PrimaryLesson, ScratchTask, Sor } from "./types";
+import type { ChoiceTask, LearnTask, Localized, MatchTask, OrderTask, Picture, PrimaryLesson, Prep, ScratchTask } from "./types";
 
 
 /**
@@ -27,10 +27,9 @@ export interface PublicLesson {
   date: string;
   title: Localized;
   objectives: string[];
-  kind: "lesson" | "review" | "sor";
+  kind: "lesson" | "review" | "mock";
   icon?: string;
-  /** Criteria and descriptors: what the child is assessed on, which they may read. */
-  sor?: Sor;
+  prep?: Prep;
   tasks: PublicTask[];
 }
 
@@ -44,7 +43,7 @@ export function toPublicLesson(lesson: PrimaryLesson): PublicLesson {
     objectives: lesson.objectives,
     kind: lesson.kind ?? "lesson",
     ...(lesson.icon ? { icon: lesson.icon } : {}),
-    ...(lesson.sor ? { sor: lesson.sor } : {}),
+    ...(lesson.prep ? { prep: lesson.prep } : {}),
     tasks: lesson.tasks.map((task): PublicTask => {
       if (task.kind === "scratch") {
         // Built field by field: a new field on ScratchTask stays server-side until someone decides otherwise.
@@ -58,9 +57,7 @@ export function toPublicLesson(lesson: PrimaryLesson): PublicLesson {
           starterJson: JSON.stringify(project(task.starter)),
         };
       }
-      const out = publicTask(task) as PublicTask;
-      // A СОР shows no hints: they would be the answer to an assessment.
-      return lesson.kind === "sor" && "hint" in out ? ({ ...out, hint: { ru: "" } } as PublicTask) : out;
+      return publicTask(task) as PublicTask;
     }),
   };
 }

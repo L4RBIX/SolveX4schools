@@ -4,7 +4,7 @@ import { canOpenNow, primaryViewer } from "@schools/primary/access";
 import { checkChoice, checkMatch, checkOrder, type AnswerVerdict } from "@schools/primary/answers";
 import { findTask } from "@schools/primary/content";
 import { gradeInWorker } from "@schools/primary/grader/pool";
-import { attemptCount, recordAttempt, type AttemptRow } from "@schools/primary/store";
+import { recordAttempt, type AttemptRow } from "@schools/primary/store";
 import { opsLog } from "@schools/ops/counters";
 
 /**
@@ -19,10 +19,8 @@ import { opsLog } from "@schools/ops/counters";
  * The response is the same shape for every kind:
  *   { passed, feedback: { ru, kk? } | null, checks?: { passed, total } }
  *
- * In a СОР the feedback is withheld (it would be the answer), and a learner
- * answers each question once: a second answer to a choice, order or match is
- * refused with 409. A Scratch task in a СОР may be checked again — building a
- * program is iterating on it — but without the hint.
+ * Every task, mock tests included, may be checked again and always answers
+ * with its hint: SolveX is practice, not the school's assessment.
  */
 
 export const runtime = "nodejs";
@@ -37,14 +35,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ taskId:
     return Response.json({ error: "not_found" }, { status: 404 });
   }
   const { lesson, task } = found;
-  const sor = lesson.kind === "sor";
-
-  if (sor && viewer.mode === "learner" && task.kind !== "scratch" && task.kind !== "learn") {
-    const { sql } = await getStoreHandle();
-    if ((await attemptCount(sql, viewer.user.userId, taskId)) > 0) {
-      return Response.json({ error: "already_answered" }, { status: 409 });
-    }
-  }
 
   let verdict: AnswerVerdict & { checks?: { passed: number; total: number } };
   let answer: unknown = null;
@@ -90,8 +80,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ taskId:
     if (!checked) return Response.json({ error: "invalid_answer" }, { status: 400 });
     verdict = checked;
   }
-
-  if (sor) verdict = { ...verdict, feedback: null };
 
   if (viewer.mode === "learner") {
     const row: AttemptRow = {
