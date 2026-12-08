@@ -51,6 +51,29 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+
+  /**
+   * The Scratch editor (`public/scratch/`, ~160 MB on disk, ~57 MB of it the
+   * costume and sound library). Next serves `public/` with `max-age=0`, so
+   * every lesson would revalidate every file it touches. What can be cached
+   * forever is named by its content:
+   *
+   *   library/<md5>.<ext>          — the asset's md5 IS its name
+   *   static/assets, chunks        — webpack content hashes
+   *
+   * The entry files keep their names across editor releases (index.html,
+   * solvex.js, extension-worker.js) and are revalidated each time — a 304 when
+   * nothing changed. See docs/primary/HOSTING.md for a proxy or CDN in front.
+   */
+  async headers() {
+    const forever = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
+    return [
+      { source: "/scratch/library/:file*", headers: forever },
+      { source: "/scratch/static/assets/:file*", headers: forever },
+      { source: "/scratch/chunks/:file*", headers: forever },
+      { source: "/scratch/static/blocks-media/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
+    ];
+  },
 };
 
 export default nextConfig;

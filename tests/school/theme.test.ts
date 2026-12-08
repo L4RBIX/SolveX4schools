@@ -103,6 +103,9 @@ describe("no product component hardcodes white", () => {
     "src/components/brilliant/lesson/lesson-player.tsx",
     "src/components/brilliant/lesson/koji.tsx",
     "src/components/brilliant/app/you-dashboard.tsx",
+    /* Not dark: paper. The printed sheet of QR cards and the class-door poster
+       are white in both themes because the printer's paper is. */
+    "src/components/primary/teacher/print.tsx",
   ];
 
   it("uses the ink token instead", async () => {

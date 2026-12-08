@@ -111,6 +111,9 @@ const FENCE_WIDTH = 15;
 /** Used when a costume's size cannot be read. Roughly the default cat. */
 const FALLBACK_SIZE: Size = { width: 96, height: 100 };
 
+/** Most pen strokes one run keeps (see `penLine`). */
+export const MAX_PEN_SEGMENTS = 50_000;
+
 export class HeadlessRenderer {
   /** Read by the SolveX fork's costume loader: skip canvas decoding. */
   readonly headless = true;
@@ -368,6 +371,8 @@ export class HeadlessRenderer {
     x1: number,
     y1: number,
   ): void {
+    // A drawing task is hundreds of strokes; a pen in a no-refresh loop is millions. Keep the first ones.
+    if (this.pen.length >= MAX_PEN_SEGMENTS) return;
     this.pen.push({ x0, y0, x1, y1, color: [...attrs.color4f], diameter: attrs.diameter });
   }
 

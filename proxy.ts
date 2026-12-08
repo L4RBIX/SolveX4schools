@@ -63,6 +63,8 @@ function isUuid(v: string): boolean {
 
 export const config = {
   /* Everything except static assets. The cookie must exist before the first
-     API call, and the first API call can come from any page. */
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|assets/).*)"],
+     API call, and the first API call can come from any page. `scratch/` is
+     the Scratch editor's static build: a lesson loads hundreds of its files,
+     none of them calls an API (the editor talks to the page by postMessage). */
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|assets/|scratch/).*)"],
 };

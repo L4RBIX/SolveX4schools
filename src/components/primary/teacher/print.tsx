@@ -60,7 +60,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
       <style>{PRINT_CSS}</style>
       <div className="s4s-noprint sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-black/10 bg-white/95 px-5 py-3">
         <p className="flex-1 text-[16px] font-semibold">{title}</p>
-        <button type="button" onClick={() => window.print()} className="h-10 rounded-full bg-[#3446bd] px-5 text-[15px] font-semibold text-white">
+        <button type="button" onClick={() => window.print()} className="h-10 rounded-full bg-[#3446bd] px-5 text-[15px] font-semibold text-b-on-fill">
           🖨 Печать
         </button>
         <button type="button" onClick={onClose} className="h-10 rounded-full bg-black/8 px-5 text-[15px] font-semibold">

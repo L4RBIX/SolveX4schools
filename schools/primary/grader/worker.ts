@@ -11,6 +11,7 @@ import path from "node:path";
 import { parentPort } from "node:worker_threads";
 import { grade, type GradingSpec } from "./grade";
 import type { VmModule } from "./run";
+import { sealNetwork } from "./sandbox";
 
 declare const __filename: string;
 
@@ -19,6 +20,9 @@ export interface GradeJob {
   project: Uint8Array;
   spec: GradingSpec;
 }
+
+// Before the VM exists: nothing it loads may hold a reference to the real fetch.
+sealNetwork();
 
 const require_ = createRequire(__filename);
 const vm = require_(path.join(path.dirname(__filename), "scratch-grader-vm.cjs")) as VmModule;

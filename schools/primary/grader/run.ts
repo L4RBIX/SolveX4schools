@@ -94,6 +94,15 @@ const KEY_REPEAT_EVERY_FRAMES = 2; // ~67 ms
 /** Hard ceiling regardless of what a scenario asks for: 60 seconds of stage time. */
 export const MAX_FRAMES = 1800;
 
+/**
+ * Most speech, sounds or questions one run records. A block that says
+ * something in a "run without screen refresh" loop emits tens of thousands of
+ * events per frame; recorded without a cap, a few hundred frames of that fill
+ * the worker's heap. Real tasks record a handful. Past the cap the run goes on
+ * and the observation is marked `truncated`.
+ */
+export const MAX_EVENTS = 5_000;
+
 function round(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
@@ -171,10 +180,12 @@ export async function runScenario(
   /** Held key → the frame it went down on. */
   const held = new Map<string, number>();
   let pendingAnswer: string | null = null;
+  let truncated = false;
 
   runtime.on("SAY", ((target: Target, type: string, text: unknown) => {
     if (text === "" || text === null || text === undefined) return;
-    says.push({ frame, sprite: target.getName(), type: type === "think" ? "think" : "say", text: String(text) });
+    if (says.length >= MAX_EVENTS) return void (truncated = true);
+    says.push({ frame, sprite: target.getName(), type: type === "think" ? "think" : "say", text: String(text).slice(0, 1000) });
   }) as never);
   // The grader has no audio engine, so a sound "plays" in zero time; record
   // what was played and how it would have sounded.
@@ -194,7 +205,7 @@ export async function runScenario(
       if (!found) return original(args, util);
       const state = (util.target as unknown as { getCustomState(key: string): { effects?: { pitch?: number; pan?: number } } | undefined })
         .getCustomState("Scratch.sound");
-      sounds.push({
+      if (sounds.length < MAX_EVENTS) sounds.push({
         frame,
         sprite: util.target.getName(),
         sound: found.name,
@@ -209,7 +220,7 @@ export async function runScenario(
     // A sprite's question is shown in its speech bubble and the prompt itself
     // is empty; the stage's question is in the prompt. Record what was asked.
     const asked = String(question) || (says.length > 0 && says[says.length - 1].frame === frame ? says[says.length - 1].text : "");
-    questions.push({ frame, text: asked });
+    if (questions.length < MAX_EVENTS) questions.push({ frame, text: asked.slice(0, 1000) });
     // Answered on the next frame, the earliest a person could type.
     pendingAnswer = answers.length > 0 ? String(answers.shift()) : "";
   }) as never);
@@ -219,7 +230,6 @@ export async function runScenario(
   const restore = clock.install();
   runtime.currentStepTime = 1000 / 30;
   const limit = Math.min(scenario.maxFrames ?? MAX_FRAMES, MAX_FRAMES);
-  let truncated = false;
 
   const stepFrame = async () => {
     frame++;

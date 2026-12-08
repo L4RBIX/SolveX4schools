@@ -56,6 +56,34 @@ const kindLabel = (l: PrimaryLesson) =>
   l.kind === "mock" ? (l.prep?.for === "soch" ? "тренировка к СОЧ" : `тренировка к СОР ${l.prep?.number ?? ""}`.trim()) : l.kind === "review" ? "повторение" : "урок";
 const ddmm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
 
+/**
+ * The KTP rows as the teacher room's «Соответствие КТП» tab shows them: plain
+ * data for a client component, Russian lesson titles (the room is Russian).
+ */
+export interface KtpView {
+  /** The school year, 1–5 — not a mark. */
+  grade: number;
+  ktp: [number, number];
+  date: string;
+  label: string;
+  expected: string[];
+  lessons: { id: string; title: string; date: string; kind: string }[];
+  evidence: Record<string, { tasks: number; scratch: number }>;
+  missing: string[];
+  dateMatches: boolean;
+}
+
+export function ktpView(): KtpView[] {
+  return coverage().map((c) => ({
+    ...c.row,
+    expected: c.expected,
+    lessons: c.lessons.map((l) => ({ id: l.id, title: l.title.ru, date: l.date, kind: l.kind ?? "lesson" })),
+    evidence: Object.fromEntries(c.evidence),
+    missing: c.missing,
+    dateMatches: c.dateMatches,
+  }));
+}
+
 export function coverageMarkdown(): string {
   const rows = coverage();
   const out: string[] = [];

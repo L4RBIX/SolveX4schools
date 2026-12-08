@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { Localized } from "@schools/primary/content/types";
+import type { KtpView } from "@schools/primary/content/coverage";
 import { PrintCards, PrintPoster, type PrintedCard } from "./print";
 import { LearnerPanel } from "./learner";
 import { difficult, objectiveShares, taskStats } from "@schools/primary/analytics";
@@ -68,17 +69,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "ktp", label: "Соответствие КТП" },
 ];
 
-export interface KtpView {
-  grade: number;
-  ktp: [number, number];
-  date: string;
-  label: string;
-  expected: string[];
-  lessons: { id: string; title: string; date: string; kind: string }[];
-  evidence: Record<string, { tasks: number; scratch: number }>;
-  missing: string[];
-  dateMatches: boolean;
-}
+export type { KtpView };
 const KIND: Record<string, string> = { scratch: "Scratch", choice: "Вопрос", order: "Порядок", match: "Пары", learn: "Объяснение" };
 const POLL_MS = 15_000;
 

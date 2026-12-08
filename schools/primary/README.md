@@ -60,9 +60,11 @@ never the answer, and only the first failed check is shown.
 
 ## Known gaps
 
-- Kazakh content: UI chrome and the editor are bilingual; task texts are
-  Russian only until a native speaker writes `kk` (the screen falls back to ru).
-- Production hosting of the 57 MB asset library (`public/scratch/library`) is
-  not decided: Vercel static files work but count against the deployment size.
-- `isTouchingColor` is always false in the grader; no task uses colour sensing.
-- Kid-friendly login (picture cards) is not built; grade 1–2 need it.
+- Kazakh: every child-facing string has `kk` (a test enforces it), but all of
+  it was written by an AI and waits for a native speaker — see
+  `docs/primary/KAZAKH_REVIEW.md`. The teacher room is Russian only.
+- `isTouchingColor` in the grader knows solid-colour costumes and backdrops
+  (what the colour-sensor tasks use), not arbitrary bitmaps.
+- Hosting, grader limits, isolation, load and E2E results:
+  `docs/primary/PRODUCTION.md`. Serve `/scratch/` through a proxy with
+  precompressed files before more than one or two classes start at once.

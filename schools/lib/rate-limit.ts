@@ -65,3 +65,20 @@ export async function takeToken(
     return { ok: true, remaining: Math.floor(tokens), retryAfterSeconds: 0 };
   });
 }
+
+/**
+ * How many tokens a bucket holds now, without taking one. For gates that
+ * charge only after the fact: the Check route asks "has this learner's
+ * grading crashed too often lately?" before grading, and takes a token only
+ * when it crashes again.
+ */
+export async function peekTokens(key: string, budget: Budget): Promise<number> {
+  const { sql } = await getStoreHandle();
+  const existing = await sql.query<{ tokens: number; updated_at: string }>(
+    `select tokens, updated_at from rate_limit_bucket where bucket_key = $1`,
+    [key],
+  );
+  if (existing.rows.length === 0) return budget.capacity;
+  const minutes = Math.max(0, (Date.now() - new Date(existing.rows[0].updated_at).getTime()) / 60_000);
+  return Math.min(budget.capacity, Number(existing.rows[0].tokens) + minutes * budget.refillPerMinute);
+}

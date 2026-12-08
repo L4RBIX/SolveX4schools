@@ -19,8 +19,8 @@ cd ~/solvex4schools-scratch && git log --oneline -5 && npx vitest run tests/prim
 | A. Вход по карточкам (QR) и двери класса (3 картинки) | готово | c2dccc6 |
 | B. Кабинет учителя | готово | 8eb0c80 |
 | C. Возрастной UX плеера + офлайн-копия проектов | готово | 35ff9d0 |
-| D. Демо для директора + вкладка «Соответствие КТП» | готово | см. git log «primary: principal demo» |
-| E. Production readiness | не начат | |
+| D. Демо для директора + вкладка «Соответствие КТП» | готово | 830c94d |
+| E. Production readiness | готово (подробно — `PRODUCTION.md`) | см. git log «primary: production readiness» |
 | G. Визуальный контент | не начат | |
 | H. AI Gateway | не начат | |
 
@@ -68,10 +68,34 @@ cd ~/solvex4schools-scratch && git log --oneline -5 && npx vitest run tests/prim
 
 Браузер (демо, :3211, 1366×768), прогон сценария целиком: директор → 3А → КТП 10/10, даты совпадают → «Прогресс»: 13/14 по заданиям урока 7 февраля, «Сложные задания» = «Кот проверяет ответ» 4/14, ~2,8 попытки → «Уроки глазами ученика» → задание g3-33-quiz: заготовка → подсказка «Почти! … возьми «если … то … иначе»»; эталонный проект загружен в редактор → «Молодец! Задание выполнено», шаг 4 зелёный → дверь 3А → «Айлин Т.» + 🎈🏠⭐ → `/primary` ученицы (4/12, «Дальше» ведёт на незавершённый урок со сложным заданием).
 
+## E. Production readiness (готово)
+
+Подробно, с цифрами: `docs/primary/PRODUCTION.md`.
+
+- **Хостинг Scratch.** В `next.config.ts` долгий immutable-кэш для `library/` (md5), `chunks/` и `static/assets/` (contenthash). `proxy.ts` больше не трогает `/scratch/*`. Схема для пилота: Docker standalone + nginx с заранее сжатыми файлами. Замер в Chromium: первое открытие 5,8 МБ, следующий урок ~0 МБ.
+- **Грейдер.**
+  - Пул из 2 worker'ов (`SCRATCH_GRADER_WORKERS`), стена 5 с.
+  - Куча worker'а 256 МБ, пустой `env`, без сети (`grader/sandbox.ts`).
+  - Предпроверка zip (`grader/sb3-limits.ts`).
+  - Потолки на записи событий и пера.
+  - Check: 10 подряд + 20/мин на ребёнка (429 «Не спеши», ru/kk). Упавшие или зависшие проверки: 2 подряд, дальше 1 в 30 с (`peekTokens` в `schools/lib/rate-limit.ts`).
+- **Изоляция.**
+  - Новый `tests/primary/check-route.test.ts` (8): Check и автосохранение со стороны ученика — чужой класс и закрытый урок дают 404, попытка только от своего имени, чужое автосохранение не видно, предпросмотр учителя ничего не пишет, zip-бомба, лимиты.
+  - `tests/primary/grader-limits.test.ts` (7).
+  - Мутации (снять лимит, снять zip-проверку) ловятся.
+- **Нагрузка** `scripts/primary-load.ts` + `scripts/primary-load-seed.ts`, production-сборка:
+  - 25, 50 и 100 детей — 0 ошибок, 0 неверных вердиктов, API p95 ≤ 75 мс, Check Scratch p95 ≤ 23 мс;
+  - узкое место — gzip `solvex.js` на лету при 100 одновременно (p50 4 с, CPU 480%).
+- **E2E** `scripts/primary-e2e.mjs`: Chromium + production-сборка, 1–5 классы × ru/kk — **170/170**.
+- Попутно: `aria-label` полосы заданий в плеере теперь на казахском в kk (было всегда «Задания»).
+
 ## Результаты тестов (последний прогон)
 
-- `npx vitest run tests/primary` — 1113 passed, 1 skipped.
-- `npx tsc --noEmit -p .` — чисто. `npx eslint` по изменённым модулям — чисто.
+- `npm run check` целиком (lint → tsc → curriculum:validate → curriculum:test-content → весь vitest → `next build` → check:bundle) — **EXIT 0**: 181 файл тестов, 8128 passed, 24 skipped; eslint 0 ошибок (50 старых предупреждений не в модулях начальной школы).
+- `npx vitest run tests/primary` — 1128 passed, 1 skipped.
+- Нагрузка 25/50/100 и E2E 170/170 — см. `PRODUCTION.md`.
+- Попутно найдено при полном прогоне (мои же этапы B/C, которые я проверял только `tests/primary`): `tests/school/theme` (захардкоженный белый в `/primary` и в листе печати) и `tests/teacher/visual-discipline` (строка `grade:` = номер класса в странице кабинета). Исправлено: токен `b-on-fill`, лист печати — в BASELINE как бумага, сборка вида КТП перенесена в `coverage.ts` (`ktpView()`).
+- ESLint падал по памяти на сборке редактора в `public/scratch` (17 МБ в одной строке) — добавлены `public/scratch/**` и `vendor/scratch/**` в ignores, как уже было для pyodide.
 
 ## Известные проблемы
 
@@ -83,7 +107,7 @@ cd ~/solvex4schools-scratch && git log --oneline -5 && npx vitest run tests/prim
 - Экран 1024 px: GUI Scratch всё равно требует 1024 → при свёрнутой колонке справа срезается ~56 px панели спрайтов.
 - Автоозвучка не включена намеренно (25 детей без наушников); озвучка — по кнопке.
 
-E (production readiness), G, H, финальный отчёт.
+G (визуальный контент), H (AI-шлюз), финальный отчёт F.
 
 - Кабинет учителя только на русском (детские экраны ru/kk).
 - «Живой» прогресс — опрос раз в 15 с, не push.

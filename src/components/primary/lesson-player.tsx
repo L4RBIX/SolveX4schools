@@ -46,6 +46,8 @@ const UI = {
   reset: { ru: "Сначала", kk: "Басынан" },
   network: { ru: "Не получилось проверить. Попробуй ещё раз.", kk: "Тексеру мүмкін болмады. Қайта байқап көр." },
   busy: { ru: "Проверка занята. Подожди минутку и нажми ещё раз.", kk: "Тексеру бос емес. Сәл күтіп, қайта бас." },
+  // kk: AI-written, for native review (KAZAKH_REVIEW.md)
+  slowDown: { ru: "Не спеши! Подумай, что изменить, и проверь через полминуты.", kk: "Асықпа! Нені өзгерту керегін ойлан да, жарты минуттан кейін тексер." },
   saved: { ru: "Сохранено", kk: "Сақталды" },
   saving: { ru: "Сохраняем…", kk: "Сақталуда…" },
   listen: { ru: "Послушать задание", kk: "Тапсырманы тыңдау" },
@@ -129,7 +131,7 @@ export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore,
         </Link>
         <h1 className="min-w-24 flex-1 truncate text-[17px] font-semibold">{L(lesson.title, locale)}</h1>
         {/* A fourteen-task mock test is wider than a tablet: the steps scroll, the language switch stays. */}
-        <nav aria-label="Задания" className="flex min-w-0 items-center gap-2 overflow-x-auto px-1 py-1.5">
+        <nav aria-label={locale === "kk" ? "Тапсырмалар" : "Задания"} data-steps className="flex min-w-0 items-center gap-2 overflow-x-auto px-1 py-1.5">
           {lesson.tasks.map((t, i) => (
             <button
               key={t.id}
@@ -265,6 +267,7 @@ async function postCheck(taskId: string, body: BodyInit, contentType: string): P
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       return { state: "error", message: data.error === "grader_busy" ? UI.busy : UI.network };
     }
+    if (res.status === 429) return { state: "error", message: UI.slowDown };
     if (!res.ok) return { state: "error", message: UI.network };
     const data = (await res.json()) as Verdict;
     return { state: "done", verdict: { passed: data.passed, feedback: data.feedback } };

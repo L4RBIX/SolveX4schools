@@ -141,7 +141,7 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
             href={`/primary/${nextLesson.id}`}
             className={`mt-6 flex items-center gap-5 rounded-3xl bg-b-blue text-b-on-fill transition-transform hover:scale-[1.01] ${young ? "p-6" : "p-5"}`}
           >
-            <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-2xl bg-white/15 ${young ? "size-24 text-[56px]" : "size-16 text-[36px]"}`}>
+            <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-2xl bg-b-on-fill/15 ${young ? "size-24 text-[56px]" : "size-16 text-[36px]"}`}>
               {nextLesson.icon ?? DEFAULT_ICON[nextLesson.kind ?? "lesson"]}
             </span>
             <span className="min-w-0 flex-1">

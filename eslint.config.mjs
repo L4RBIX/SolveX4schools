@@ -33,6 +33,13 @@ const eslintConfig = defineConfig([
        and `prebuild`, so nothing anyone edits here would survive. */
     "public/cpp17-worker.js",
     "public/pyodide-worker.js",
+    /* The Scratch editor's static build and the grader's VM bundle, copied in
+       by `scripts/sync-scratch-assets.mjs` / `build-scratch-grader.mjs` and
+       gitignored. Webpack output of the scratch-editor fork: `solvex.js` alone
+       is 17 MB on one line, and linting `public/scratch/` runs eslint out of a
+       4 GB heap before it reports anything. */
+    "public/scratch/**",
+    "vendor/scratch/**",
   ]),
 
   {
