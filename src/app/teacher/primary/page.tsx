@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { currentUser } from "@schools/auth/session";
-import { getStore } from "@schools/store";
-import { TeacherShell } from "@/components/teacher/shell";
-import { TeacherPrimary } from "@/components/primary/teacher-primary";
+import { getStoreHandle } from "@schools/store";
+import { hasOtherClasses, primaryClassesFor } from "@schools/primary/teacher";
+import { PrimaryRoom } from "@/components/primary/teacher/room";
 
 export const metadata: Metadata = { title: "Scratch · начальная школа" };
 export const dynamic = "force-dynamic";
@@ -11,15 +11,11 @@ export const dynamic = "force-dynamic";
 export default async function TeacherPrimaryPage() {
   const user = await currentUser();
   if (!user) redirect("/login");
-  if (user.role === "student") redirect("/home");
+  if (user.role === "student") redirect("/primary");
   if (user.mustChangePassword) redirect("/account/password");
 
-  const store = await getStore();
-  const classes = await store.classesForTeacher(user.userId);
-
-  return (
-    <TeacherShell classes={classes.map((c) => ({ classId: c.classId, className: c.name }))}>
-      <TeacherPrimary />
-    </TeacherShell>
-  );
+  const { sql } = await getStoreHandle();
+  const classes = await primaryClassesFor(sql, user);
+  const hasOther = await hasOtherClasses(sql, user);
+  return <PrimaryRoom classes={classes} isAdmin={user.role === "admin"} hasOther={hasOther} />;
 }

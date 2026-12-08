@@ -38,7 +38,9 @@ export async function seedDemoActivity(
   let attempts = 0;
   let projects = 0;
   const day = 24 * 60 * 60 * 1000;
-  const start = Date.now() - 12 * day;
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const start = midnight.getTime() - 12 * day;
 
   for (const cls of classes) {
     const lessons = lessonsFor(cls.grade);
@@ -60,12 +62,13 @@ export async function seedDemoActivity(
           await insert({ passed: true, answer: "understood", result: { passed: true, feedback: null } }, li, 0);
           continue;
         }
-        const difficulty = task.id === hard ? 0.45 : 0;
-        const pPass = Math.max(0.1, skill - difficulty);
-        const maxTries = task.kind === "scratch" ? 5 : 3;
+        // The hard task: most need several tries, and some give up before it works.
+        const isHard = task.id === hard;
+        const pPass = isHard ? Math.max(0.08, skill - 0.6) : skill;
+        const maxTries = isHard ? 2 + Math.floor(random() * 4) : task.kind === "scratch" ? 5 : 3;
         let passed = false;
         for (let n = 0; n < maxTries && !passed; n++) {
-          passed = random() < pPass + n * 0.12;
+          passed = random() < pPass + n * (isHard ? 0.06 : 0.12);
           if (task.kind === "scratch") {
             const wrong = task.wrong?.length ? task.wrong[Math.floor(random() * task.wrong.length)] : null;
             const sb3 = passed ? bytes(task.reference) : bytes(wrong?.project ?? task.starter);

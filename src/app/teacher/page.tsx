@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { currentUser } from "@schools/auth/session";
-import { getStore } from "@schools/store";
+import { getStore, getStoreHandle } from "@schools/store";
+import { hasOtherClasses, primaryClassesFor } from "@schools/primary/teacher";
 import { TeacherShell } from "@/components/teacher/shell";
 import { OverviewPanel, TeacherNoClasses } from "@/components/teacher/overview";
 
@@ -41,6 +42,11 @@ export default async function TeacherPage() {
 
   const store = await getStore();
   const classes = await store.classesForTeacher(user.userId);
+
+  /* A primary teacher (or a principal of a primary school) has no grade-9
+     class: their room is /teacher/primary, not an empty command centre. */
+  const { sql } = await getStoreHandle();
+  if (!(await hasOtherClasses(sql, user)) && (await primaryClassesFor(sql, user)).length > 0) redirect("/teacher/primary");
 
   /* The store's own shape is `{ schoolId, classId, name }`; the shell wants the
      school's name for the class under the name it renders it by. `schoolId` is
