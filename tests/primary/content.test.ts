@@ -73,6 +73,31 @@ describe("primary content holds to the KTP", () => {
           if (task.kind === "scratch") task.checks.forEach((c, i) => filled(c.feedback, `${task.id} check ${i}`));
         }
       });
+
+      /*
+       * The pilot school teaches in both languages, so every word a child
+       * reads has a Kazakh version. Code samples are the one exception: they
+       * spell Scratch blocks, and a sample with Russian block names is
+       * still the program the child sees in the editor.
+       */
+      it("has Kazakh for every text a child reads", () => {
+        const missing: string[] = [];
+        const walk = (v: unknown, path: string) => {
+          if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${path}[${i}]`));
+          if (!v || typeof v !== "object") return;
+          const o = v as Record<string, unknown>;
+          if (typeof o.ru === "string" && Object.keys(o).every((k) => k === "ru" || k === "kk")) {
+            if (!path.endsWith(".code") && !(typeof o.kk === "string" && o.kk.trim())) missing.push(`${path}: ${o.ru.slice(0, 50)}`);
+            return;
+          }
+          for (const [k, x] of Object.entries(o)) {
+            if (k === "starter" || k === "reference" || k === "wrong" || k === "scenarios") continue;
+            walk(x, `${path}.${k}`);
+          }
+        };
+        walk(lesson, lesson.id);
+        expect(missing).toEqual([]);
+      });
     });
   }
 });

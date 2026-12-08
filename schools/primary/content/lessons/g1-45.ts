@@ -44,7 +44,7 @@ const hello: ScratchTask = {
   showMe: [
     { picture: art("ui-flag"), text: t("Под флажок", "Жалаушаның астына") },
     { picture: { emoji: "💬" }, text: t("1. «говорить Привет!»", "1. «Сәлем! айту»") },
-    { picture: { emoji: "🐾" }, text: t("2. «идти … шагов»", "2. «… қадам жүру»") },
+    { picture: { emoji: "🐾" }, text: t("2. «идти … шагов»", "2. «… қадамға жылжу»") },
     { picture: { emoji: "🍎" }, text: t("Кот у яблока", "Мысық алманың жанында") },
   ],
   starter: walk([]),

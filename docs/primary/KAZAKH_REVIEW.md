@@ -1,0 +1,86 @@
+# Kazakh text: what a native reviewer must check
+
+All Kazakh in the primary course was written by an AI, not by a native
+speaker. It is complete, which a test enforces, but nobody has proofread it.
+**Do not show it to the pilot classes until a Kazakh-speaking teacher has read
+it.** This file says where the text lives and what to look for first.
+
+## Where it is
+
+| What | Where | Size |
+| --- | --- | --- |
+| Lesson text: titles, prompts, answers, hints, Scratch feedback | `schools/primary/content/lessons/*.ts`, the second argument of `t("ru", "kk")` | ~1,090 strings in 34 lessons |
+| Lesson player buttons and messages | `src/components/primary/lesson-player.tsx`, the `UI` table | ~35 |
+| Lesson list page | `src/app/primary/page.tsx`, the `T` table | ~14 |
+| "Scratch is opening" line | `src/components/primary/scratch-frame.tsx` | 1 |
+
+Learning-objective wording (ЦО) comes from the KTP files and should match the
+official Kazakh КТП where the school has it.
+
+## Rules already applied
+
+1. **Block names follow the Kazakh Scratch editor.** A child looks for the
+   block in the palette by its name, so a hint must use the editor's exact
+   words, even where they read oddly. The labels come from the editor's own kk
+   locale (scratch-l10n):
+
+   | Block | Editor label (kk) |
+   | --- | --- |
+   | move | «10 қадамға жылжу» |
+   | repeat | «10 рет қайталау» |
+   | forever | «әрқашан» |
+   | repeat until | «… болғанға дейін қайталау» |
+   | if / else | «егер …, онда» / «әйтпесе» |
+   | touching | «[Стена]ге тиді ме?» |
+   | change x / y | «x мәнін 10 ге өзгерту» / «y-ті 10 ге өзгерту» |
+   | if on edge, bounce | «шетте болса, әрі итерілу» |
+   | pen down | «қауырсынды түсіру» |
+   | keys | «пробел», «нұсқары оңға / солға / жоғары / төмен» |
+   | categories | «Қозғалыс», «Келбет», «Оқиғалар», «Басқару», «Сенсорлер», «Операторлар» |
+
+   If the reviewer finds an editor label wrong, fix it upstream in
+   scratch-l10n or in our editor fork. Don't change it only in the lessons, or
+   the hint and the palette will disagree again.
+
+2. **Sprite and variable names stay Russian** («Кот», «Робот», «Стена»,
+   «скорость», «время») because the grader finds sprites by name. Where a child
+   could reasonably rename a sprite into Kazakh, the task declares `aliases`.
+
+3. **Phrases a child must make a sprite say are accepted in both languages**
+   («Верно!» / «Дұрыс!», «Стена!» / «Қабырға!»). The one exception is where
+   the starter project already contains the Russian block («Нашёл!» in g2-33):
+   there the Kazakh text quotes the Russian words the child sees.
+
+4. **Typed answers are numbers** («1 — иә, 2 — жоқ»), so a check never depends
+   on how a child spells a Kazakh word.
+
+## What to check first
+
+1. **Grades 1–2: the youngest readers.** Short words, nothing a 6-year-old
+   cannot sound out. The text is also read aloud by the "listen" button
+   (browser speech synthesis), so check that it sounds right, not only that it
+   reads right.
+2. **Hints and Scratch feedback.** These are the sentences a child reads after
+   a mistake. They must be kind, concrete and short.
+3. **Mock-test titles:** «N-БЖБ-ға дайындық: …» and «Сынақ ТЖБ: N-тоқсан».
+   Check that they match how the school names its СОР and СОЧ in Kazakh.
+4. **Robotics terms** (датчик, жанасу датчигі, қашықтық датчигі, мотор,
+   жылдамдық) against the school's robotics kit and textbook.
+5. **Suffixes after numbers and Latin letters** («x: -30-ға», «10-ға»). The
+   AI's vowel harmony is often wrong here.
+
+## How to fix and verify
+
+Edit the kk string in place, then run:
+
+```bash
+npx vitest run tests/primary
+```
+
+The suite checks four things:
+- every child-facing string has Kazakh (`has Kazakh for every text a child reads`);
+- every wrong answer has a hint in both languages;
+- every Scratch task's reference passes;
+- every wrong program fails with its intended feedback.
+
+It cannot check whether the Kazakh is good. Only the reviewer can.
