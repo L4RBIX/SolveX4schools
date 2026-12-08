@@ -18,6 +18,8 @@ import { g2_47 } from "./lessons/g2-47";
 import { g2_49 } from "./lessons/g2-49";
 import { g2_51 } from "./lessons/g2-51";
 import { g3_33 } from "./lessons/g3-33";
+import { g3_35 } from "./lessons/g3-35";
+import { g3_37 } from "./lessons/g3-37";
 import { g4_33 } from "./lessons/g4-33";
 import { g5_33 } from "./lessons/g5-33";
 import type { Grade, PrimaryLesson, PrimaryTask } from "./types";
@@ -30,7 +32,7 @@ import type { Grade, PrimaryLesson, PrimaryTask } from "./types";
 export const LESSONS: readonly PrimaryLesson[] = [
   g1_33, g1_35, g1_37, g1_39, g1_41, g1_43, g1_45, g1_47, g1_49,
   g2_33, g2_35, g2_37, g2_39, g2_41, g2_43, g2_45, g2_47, g2_49, g2_51,
-  g3_33,
+  g3_33, g3_35, g3_37,
   g4_33,
   g5_33,
 ];
