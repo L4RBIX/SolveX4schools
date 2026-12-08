@@ -176,6 +176,34 @@ export async function runScenario(
     if (text === "" || text === null || text === undefined) return;
     says.push({ frame, sprite: target.getName(), type: type === "think" ? "think" : "say", text: String(text) });
   }) as never);
+  // The grader has no audio engine, so a sound "plays" in zero time; record
+  // what was played and how it would have sounded.
+  const sounds: Observation["sounds"] = [];
+  const primitives = (runtime as unknown as { _primitives: Record<string, (args: Record<string, unknown>, util: { target: Target }) => unknown> })._primitives;
+  for (const opcode of ["sound_play", "sound_playuntildone"]) {
+    const original = primitives[opcode];
+    if (!original) continue;
+    primitives[opcode] = (args, util) => {
+      // The VM plays a sound by name, or by 1-based number; anything else is silence.
+      const bank = (util.target as unknown as { sprite: { sounds: { name: string }[] } }).sprite.sounds;
+      const menu = String(args.SOUND_MENU ?? "");
+      const n = parseInt(menu, 10);
+      const found =
+        bank.find((snd) => snd.name === menu) ??
+        (bank.length > 0 && !Number.isNaN(n) ? bank[(((n - 1) % bank.length) + bank.length) % bank.length] : undefined);
+      if (!found) return original(args, util);
+      const state = (util.target as unknown as { getCustomState(key: string): { effects?: { pitch?: number; pan?: number } } | undefined })
+        .getCustomState("Scratch.sound");
+      sounds.push({
+        frame,
+        sprite: util.target.getName(),
+        sound: found.name,
+        pitch: state?.effects?.pitch ?? 0,
+        pan: state?.effects?.pan ?? 0,
+      });
+      return original(args, util);
+    };
+  }
   runtime.on("QUESTION", ((question: unknown) => {
     if (question === null) return;
     // A sprite's question is shown in its speech bubble and the prompt itself
@@ -262,6 +290,7 @@ export async function runScenario(
       snapshots,
       says,
       questions,
+      sounds,
       pen: renderer.pen.map((s: PenSegment) => ({ ...s })),
       penClears: renderer.penClears,
       trace,

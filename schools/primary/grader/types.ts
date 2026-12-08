@@ -75,6 +75,8 @@ export interface Observation {
   /** Every non-empty say/think, in order, with the frame it started on. */
   says: { frame: number; sprite: string; type: "say" | "think"; text: string }[];
   questions: { frame: number; text: string }[];
+  /** Every sound started, with the sprite's pitch and pan effects at that moment. */
+  sounds: { frame: number; sprite: string; sound: string; pitch: number; pan: number }[];
   pen: { x0: number; y0: number; x1: number; y1: number; color: [number, number, number, number]; diameter: number }[];
   penClears: number;
   /** Per original sprite, its position after every frame. */

@@ -131,7 +131,8 @@ export type Check = Base &
          * Who says what, in order. A line without `sprite` is "someone other
          * than whoever said the line before" — the child picks their own hero.
          */
-        lines: { sprite?: string; text?: string }[];
+        /** `text` may list the same line in each language: «Привет!» or «Сәлем!». */
+        lines: { sprite?: string; text?: string | string[] }[];
         /**
          * Each matched line starts at least this many frames after the one
          * before — the next speaker waits instead of talking over.
@@ -176,6 +177,23 @@ export type Check = Base &
         /** The drawing ends where it started — a closed shape. */
         closed?: boolean;
       }
+    | {
+        /**
+         * Sounds the sprite played, with the effects in force at the time.
+         * Counts plays whose pitch/pan fall in range; `rising` also needs the
+         * pitch of those plays to go up each time — "meow higher and higher".
+         */
+        kind: "sounds";
+        scenario: string;
+        sprite?: string;
+        min?: number;
+        max?: number;
+        pitch?: Range;
+        pan?: Range;
+        rising?: boolean;
+        /** Played while the sprite stood here — "beep when you stop", not at the start. */
+        where?: { x?: Range; y?: Range };
+      }
   );
 
 export interface CheckResult {
@@ -190,6 +208,13 @@ const within = (n: number, r: Range | undefined) =>
 const norm = (s: string) =>
   s.toLowerCase().replace(/ё/g, "е").replace(/[!?.,:;«»"'()]/g, " ").replace(/\s+/g, " ").trim();
 const numbersIn = (s: string) => (s.replace(",", ".").match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+
+/** The sprite stood in `where` when the event happened. An event on frame N happened during step N, traced at [N - 1]. */
+function placedAt(run: Observation, e: { frame: number; sprite: string }, where?: { x?: Range; y?: Range }) {
+  if (!where) return true;
+  const at = run.trace[e.sprite]?.[Math.max(0, e.frame - 1)];
+  return !!at && within(at[0], where.x) && within(at[1], where.y);
+}
 
 function scopedBlocks(structure: SpriteStructure[], sprite?: string) {
   const targets = sprite ? structure.filter((s) => s.name === sprite) : structure;
@@ -249,14 +274,8 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
           : check.match === "number"
             ? texts.some((t) => numbersIn(said).includes(Number(t)))
             : texts.map(norm).includes(norm(said));
-      const placed = (s: { frame: number; sprite: string }) => {
-        if (!check.where) return true;
-        // A say on frame N happened during step N, recorded at trace[N - 1].
-        const at = run.trace[s.sprite]?.[Math.max(0, s.frame - 1)];
-        return !!at && within(at[0], check.where.x) && within(at[1], check.where.y);
-      };
       const found = run.says.some(
-        (s) => (!check.sprite || s.sprite === check.sprite) && matches(s.text) && placed(s),
+        (s) => (!check.sprite || s.sprite === check.sprite) && matches(s.text) && placedAt(run, s, check.where),
       );
       return check.absent ? !found : found;
     }
@@ -274,9 +293,9 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
       let i = 0;
       let last = -Infinity;
       let lastSprite: string | null = null;
-      const fits = (said: (typeof run.says)[number], line: { sprite?: string; text?: string }) =>
+      const fits = (said: (typeof run.says)[number], line: { sprite?: string; text?: string | string[] }) =>
         (line.sprite === undefined ? said.sprite !== lastSprite : said.sprite === line.sprite) &&
-        (line.text === undefined || norm(said.text) === norm(line.text));
+        (line.text === undefined || asList(line.text).some((t) => norm(said.text) === norm(t)));
       for (const [k, said] of run.says.entries()) {
         const line = check.lines[i];
         if (!line) break;
@@ -322,6 +341,18 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
         return Math.hypot(last.x1 - first.x0, last.y1 - first.y0) <= 1;
       }
       return true;
+    }
+    case "sounds": {
+      const plays = run.sounds.filter(
+        (p) =>
+          (!check.sprite || p.sprite === check.sprite) &&
+          within(p.pitch, check.pitch) &&
+          within(p.pan, check.pan) &&
+          placedAt(run, p, check.where),
+      );
+      if (plays.length < (check.min ?? 1)) return false;
+      if (check.max !== undefined && plays.length > check.max) return false;
+      return !check.rising || plays.every((p, i) => i === 0 || p.pitch > plays[i - 1].pitch);
     }
     default: {
       /* A grader older than the content (a stale worker bundle) must fail

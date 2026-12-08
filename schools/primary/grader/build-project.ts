@@ -142,6 +142,8 @@ interface Ctx {
   nextId: number;
   /** name → [id, scope] for every variable visible to the sprite being built. */
   variables: Map<string, string>;
+  /** message name → broadcast id, shared by every target (they live on the stage). */
+  broadcasts: Map<string, string>;
 }
 
 function id(ctx: Ctx): string {
@@ -185,6 +187,10 @@ function emit(ctx: Ctx, block: Block, parent: string | null): string {
       const varId = ctx.variables.get(value);
       if (!varId) throw new Error(`build-project: variable "${value}" is not declared`);
       json.fields[name] = [value, varId];
+    } else if (name === "BROADCAST_OPTION") {
+      let id = ctx.broadcasts.get(value);
+      if (!id) ctx.broadcasts.set(value, (id = `b${ctx.broadcasts.size + 1}`));
+      json.fields[name] = [value, id];
     } else {
       json.fields[name] = [value, null];
     }
@@ -250,7 +256,8 @@ export function project(spec: ProjectSpec): Record<string, unknown> {
   }
 
   let nextId = 1;
-  const stageCtx: Ctx = { blocks: {}, nextId, variables: new Map(globals) };
+  const broadcasts = new Map<string, string>();
+  const stageCtx: Ctx = { blocks: {}, nextId, variables: new Map(globals), broadcasts };
   scriptsJson(stageCtx, spec.stageScripts ?? []);
   nextId = stageCtx.nextId;
 
@@ -259,7 +266,7 @@ export function project(spec: ProjectSpec): Record<string, unknown> {
     name: "Stage",
     variables: stageVariables,
     lists: {},
-    broadcasts: {},
+    broadcasts: {} as Record<string, string>,
     blocks: stageCtx.blocks,
     comments: {},
     currentCostume: 0,
@@ -281,7 +288,7 @@ export function project(spec: ProjectSpec): Record<string, unknown> {
       visible.set(name, varId);
       locals[varId] = [name, value];
     }
-    const ctx: Ctx = { blocks: {}, nextId, variables: visible };
+    const ctx: Ctx = { blocks: {}, nextId, variables: visible, broadcasts };
     scriptsJson(ctx, s.scripts ?? []);
     nextId = ctx.nextId;
     return {
@@ -313,6 +320,8 @@ export function project(spec: ProjectSpec): Record<string, unknown> {
       rotationStyle: s.rotationStyle ?? "all around",
     };
   });
+
+  for (const [name, id] of broadcasts) stage.broadcasts[id] = name;
 
   return {
     targets: [stage, ...sprites],
@@ -380,6 +389,8 @@ export const touching = (object: string) =>
   b("sensing_touchingobject", { TOUCHINGOBJECTMENU: menu("sensing_touchingobjectmenu", "TOUCHINGOBJECTMENU", object) });
 export const ask = (question: Value | Block) => b("sensing_askandwait", { QUESTION: question });
 export const answer = () => b("sensing_answer");
+export const xPosition = () => b("motion_xposition");
+export const yPosition = () => b("motion_yposition");
 export const distanceTo = (object: string) =>
   b("sensing_distanceto", { DISTANCETOMENU: menu("sensing_distancetomenu", "DISTANCETOMENU", object) });
 /** `color` as "#rrggbb". */

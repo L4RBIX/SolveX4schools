@@ -4,6 +4,7 @@ import { loadVmModule } from "@schools/primary/grader/vm-module";
 import {
   changeVar, changeX, forever, ifThen, keyPressed, move, project, repeat, say, sayFor,
   sprite, wait, whenFlag, whenKey, variable, ask, answer, setVar, multiply, penDown, goTo,
+  broadcast, whenReceive, playSound, playSoundUntilDone, changeSoundEffect, setSoundEffect, LIBRARY_SOUNDS,
 } from "@schools/primary/grader/build-project";
 
 const vm = loadVmModule();
@@ -85,6 +86,31 @@ describe("runScenario", () => {
     const obs = await runScenario(vm, p, { id: "ask", steps: [{ op: "flag" }, { op: "frames", count: 10 }], answers: [7] });
     expect(obs.questions.map((q) => q.text)).toEqual(["Скорость?"]);
     expect(obs.final.sprites[0].bubble?.text).toBe("21");
+  });
+
+  it("delivers a broadcast to every receiver, and back", async () => {
+    const p = json({
+      sprites: [
+        sprite("Кот", {}, [[whenFlag(), say("Привет"), broadcast("собака")], [whenReceive("кот"), say("Ура")]]),
+        sprite("Собака", {}, [[whenReceive("собака"), say("Гав"), broadcast("кот")]]),
+      ],
+    });
+    const obs = await runScenario(vm, p, { id: "msg", steps: [{ op: "flag" }, { op: "frames", count: 5 }] });
+    expect(obs.says.map((s) => `${s.sprite}:${s.text}`)).toEqual(["Кот:Привет", "Собака:Гав", "Кот:Ура"]);
+  });
+
+  it("records each sound with the pitch and pan in force when it started", async () => {
+    const p = json({
+      sprites: [
+        sprite("Кот", { sounds: [LIBRARY_SOUNDS.meow] }, [
+          [whenFlag(), setSoundEffect("PAN", -50), repeat(3, [changeSoundEffect("PITCH", 40), playSoundUntilDone("Мяу")]), playSound("Мяу"), playSound("Гав")],
+        ]),
+      ],
+    });
+    const obs = await runScenario(vm, p, { id: "snd", steps: [{ op: "flag" }, { op: "frames", count: 10 }] });
+    expect(obs.sounds.map((s) => [s.sprite, s.pitch, s.pan])).toEqual([
+      ["Кот", 40, -50], ["Кот", 80, -50], ["Кот", 120, -50], ["Кот", 120, -50],
+    ]);
   });
 
   it("records pen strokes", async () => {
