@@ -35,11 +35,15 @@ interface Base {
 export type Check = Base &
   (
     | {
-        /** A running script uses this block (any of these blocks) at least `min` times. */
+        /**
+         * A running script uses this block (any of these blocks) at least
+         * `min` (default 1) and at most `max` times; `min: 0, max: 0` forbids it.
+         */
         kind: "usesBlock";
         opcode: string | string[];
         sprite?: string;
         min?: number;
+        max?: number;
       }
     | {
         /** Some `inner` block sits inside an `outer` C-block (repeat, forever, if…). */
@@ -87,8 +91,10 @@ export type Check = Base &
         kind: "said";
         scenario: string;
         sprite?: string;
+        /** Ignored with `match: "any"`. */
         text: string | string[];
-        match?: "exact" | "number";
+        /** "any": any non-empty line counts — "make the character say something". */
+        match?: "exact" | "number" | "any";
         /** Must NOT have been said. */
         absent?: boolean;
         /** Said while the speaker stood here — "say it when you get there", not before. */
@@ -109,6 +115,13 @@ export type Check = Base &
         kind: "dialogue";
         scenario: string;
         lines: { sprite: string; text?: string }[];
+        /**
+         * Each matched line starts at least this many frames after the one
+         * before — the next speaker waits instead of talking over.
+         */
+        minGap?: number;
+        /** The lines are the FIRST things said, with nothing said before or between them. */
+        strict?: boolean;
       }
     | {
         kind: "variable";
@@ -173,7 +186,8 @@ function spriteIn(snapshot: { sprites: SpriteSnapshot[] }, name: string): Sprite
 function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, Observation>): boolean {
   if (check.kind === "usesBlock") {
     const wanted = asList(check.opcode);
-    return scopedBlocks(structure, check.sprite).filter((b) => wanted.includes(b.opcode)).length >= (check.min ?? 1);
+    const n = scopedBlocks(structure, check.sprite).filter((b) => wanted.includes(b.opcode)).length;
+    return n >= (check.min ?? 1) && (check.max === undefined || n <= check.max);
   }
   if (check.kind === "blockInside") {
     const outer = asList(check.outer);
@@ -213,9 +227,11 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
     case "said": {
       const texts = asList(check.text);
       const matches = (said: string) =>
-        check.match === "number"
-          ? texts.some((t) => numbersIn(said).includes(Number(t)))
-          : texts.map(norm).includes(norm(said));
+        check.match === "any"
+          ? norm(said).length > 0
+          : check.match === "number"
+            ? texts.some((t) => numbersIn(said).includes(Number(t)))
+            : texts.map(norm).includes(norm(said));
       const placed = (s: { frame: number; sprite: string }) => {
         if (!check.where) return true;
         // A say on frame N happened during step N, recorded at trace[N - 1].
@@ -239,10 +255,22 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
     }
     case "dialogue": {
       let i = 0;
-      for (const said of run.says) {
+      let last = -Infinity;
+      const fits = (said: (typeof run.says)[number], line: { sprite: string; text?: string }) =>
+        said.sprite === line.sprite && (line.text === undefined || norm(said.text) === norm(line.text));
+      for (const [k, said] of run.says.entries()) {
         const line = check.lines[i];
         if (!line) break;
-        if (said.sprite === line.sprite && (line.text === undefined || norm(said.text) === norm(line.text))) i++;
+        if (!fits(said, line)) {
+          // Two sprites starting to speak in the same frame is a tie, not
+          // "someone spoke first": the order the VM logged them is arbitrary.
+          const tie = run.says.slice(k + 1).some((o) => o.frame === said.frame && fits(o, line));
+          if (check.strict && !tie) return false;
+          continue;
+        }
+        if (check.minGap !== undefined && said.frame - last < check.minGap) continue;
+        last = said.frame;
+        i++;
       }
       return i === check.lines.length;
     }

@@ -84,6 +84,25 @@ describe("grade", () => {
     expect(await grade(vm, wrongOrder, spec)).toMatchObject({ passed: false });
   });
 
+  it("treats two sprites speaking in the same frame as a tie for `strict`, whatever order the VM logged them", async () => {
+    const strict = (first: string): GradingSpec => ({
+      scenarios: [{ id: "run", steps: [{ op: "flag" }, { op: "frames", count: 90 }] }],
+      checks: [{ kind: "dialogue", scenario: "run", lines: [{ sprite: first }], strict: true, feedback: fb(`${first} first`) }],
+    });
+    const together = json({
+      sprites: [sprite("Пёс", {}, [[whenFlag(), sayFor("Гав!", 1)]]), sprite("Кот", {}, [[whenFlag(), sayFor("Мяу!", 1)]])],
+    });
+    const dogLater = json({
+      sprites: [
+        sprite("Пёс", {}, [[whenFlag(), { opcode: "control_wait", inputs: { DURATION: 1 } }, sayFor("Гав!", 1)]]),
+        sprite("Кот", {}, [[whenFlag(), sayFor("Мяу!", 1)]]),
+      ],
+    });
+    expect(await grade(vm, together, strict("Кот"))).toMatchObject({ passed: true });
+    expect(await grade(vm, together, strict("Пёс"))).toMatchObject({ passed: true });
+    expect(await grade(vm, dogLater, strict("Пёс"))).toMatchObject({ passed: false });
+  });
+
   // 3.4.3.2 — "организовать управление спрайтом с клавиатуры"
   it("drives a keyboard-controlled sprite", async () => {
     const spec: GradingSpec = {
