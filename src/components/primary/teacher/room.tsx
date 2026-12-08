@@ -102,7 +102,7 @@ function Button({ children, tone = "plain", ...rest }: React.ButtonHTMLAttribute
 
 /* ================================================================== room */
 
-export function PrimaryRoom({ classes, isAdmin, hasOther, ktp }: { classes: ClassOption[]; isAdmin: boolean; hasOther: boolean; ktp: KtpView[] }) {
+export function PrimaryRoom({ classes, isAdmin, hasOther, ktp, schoolName }: { classes: ClassOption[]; isAdmin: boolean; hasOther: boolean; ktp: KtpView[]; schoolName?: string }) {
   const router = useRouter();
   const search = useSearchParams();
   const asked = search.get("class");
@@ -129,7 +129,7 @@ export function PrimaryRoom({ classes, isAdmin, hasOther, ktp }: { classes: Clas
     <div className="min-h-dvh bg-b-bg font-b-sans text-b-fg">
       <header className="sticky top-0 z-30 border-b border-b-border bg-b-bg/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-          <p className="text-[16px] font-semibold">Scratch · начальная школа{isAdmin ? " · директор" : ""}</p>
+          <p className="text-[16px] font-semibold">{schoolName ? `${schoolName} · ` : ""}Scratch · начальная школа{isAdmin ? " · директор" : ""}</p>
           <nav aria-label="Классы" className="flex flex-1 flex-wrap items-center gap-1.5">
             {classes.map((c) => (
               <button

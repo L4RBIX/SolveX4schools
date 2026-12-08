@@ -180,6 +180,8 @@ export const config = {
    */
   pilot: {
     schoolId: env("SCHOOL_ID") ?? "pilot-school",
+    /** What the school calls itself, shown in the teacher's and principal's room. Optional. */
+    schoolName: env("SCHOOL_NAME"),
     classId: env("CLASS_ID") ?? "grade-9a",
   },
 

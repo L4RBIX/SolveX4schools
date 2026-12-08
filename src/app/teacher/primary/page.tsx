@@ -5,6 +5,7 @@ import { getStoreHandle } from "@schools/store";
 import { hasOtherClasses, primaryClassesFor } from "@schools/primary/teacher";
 import { PrimaryRoom } from "@/components/primary/teacher/room";
 import { ktpView } from "@schools/primary/content/coverage";
+import { config } from "@schools/config";
 
 export const metadata: Metadata = { title: "Scratch · начальная школа" };
 export const dynamic = "force-dynamic";
@@ -21,5 +22,5 @@ export default async function TeacherPrimaryPage() {
   /* The KTP rows of the term and what in the course answers each — for the
      teacher and the principal to check the course against the school's plan. */
   const ktp = ktpView();
-  return <PrimaryRoom classes={classes} isAdmin={user.role === "admin"} hasOther={hasOther} ktp={ktp} />;
+  return <PrimaryRoom classes={classes} isAdmin={user.role === "admin"} hasOther={hasOther} ktp={ktp} schoolName={config.pilot.schoolName} />;
 }
