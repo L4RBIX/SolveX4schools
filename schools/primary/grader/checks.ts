@@ -275,6 +275,12 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
       }
       return true;
     }
+    default: {
+      /* A grader older than the content (a stale worker bundle) must fail
+         loudly, not mark a correct child wrong. */
+      const unknown: never = check;
+      throw new Error(`unknown check kind "${(unknown as { kind: string }).kind}"`);
+    }
   }
 }
 
