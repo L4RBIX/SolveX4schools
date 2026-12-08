@@ -4,7 +4,7 @@ import {
 import { choice, match } from "../dsl";
 import type { PrimaryLesson, ScratchTask } from "../types";
 import { t } from "../text";
-import { cat, keepName, seconds } from "./scenes";
+import { cat, keepName } from "./scenes";
 
 /**
  * 3 класс, КТП 43–44, 16.02.2027 — СОР1 по разделу «3.3А Алгоритмы в Scratch».
