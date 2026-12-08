@@ -57,6 +57,9 @@ const UI = {
     kk: "БЖБ: кеңес жоқ, әр сұраққа бір рет жауап бересің. Асықпа.",
   },
   accepted: { ru: "Ответ принят.", kk: "Жауап қабылданды." },
+  download: { ru: "💾 Сохранить на компьютер", kk: "💾 Компьютерге сақтау" },
+  upload: { ru: "📂 Открыть с компьютера", kk: "📂 Компьютерден ашу" },
+  badFile: { ru: "Это не проект Scratch. Выбери файл .sb3.", kk: "Бұл Scratch жобасы емес. .sb3 файлын таңда." },
   sorNotYet: { ru: "Пока не все требования выполнены. Проверь программу ещё раз.", kk: "Әзірге барлық талап орындалмады. Бағдарламаны қайта тексер." },
 } satisfies Record<string, Localized>;
 
@@ -664,6 +667,33 @@ function ScratchTaskView({
     [],
   );
 
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState(false);
+
+  /** Save the project as a file — the same .sb3 Scratch itself writes. */
+  const download = async () => {
+    if (!editor.current) return;
+    const bytes = await editor.current.getProject();
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/x.scratch.sb3" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${L(task.title, locale)}.sb3`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  /** Open a saved .sb3 into this task; it autosaves like any edit. */
+  const upload = async (file: File | undefined) => {
+    if (!file || !editor.current) return;
+    setFileError(false);
+    try {
+      await editor.current.load(await file.arrayBuffer());
+      onChanged();
+    } catch {
+      setFileError(true);
+    }
+  };
+
   const submit = async () => {
     if (!editor.current) return;
     setCheck({ state: "checking" });
@@ -698,6 +728,25 @@ function ScratchTaskView({
             allDone={allDone}
             locale={locale}
           />
+          <div className="flex gap-2">
+            <button type="button" disabled={!ready} onClick={() => void download()} className="flex-1 rounded-xl bg-b-fg/6 px-2 py-2 text-[13px] font-medium hover:bg-b-fg/12 disabled:opacity-50">
+              {L(UI.download, locale)}
+            </button>
+            <button type="button" disabled={!ready} onClick={() => fileInput.current?.click()} className="flex-1 rounded-xl bg-b-fg/6 px-2 py-2 text-[13px] font-medium hover:bg-b-fg/12 disabled:opacity-50">
+              {L(UI.upload, locale)}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".sb3,application/x.scratch.sb3"
+              className="hidden"
+              onChange={(e) => {
+                void upload(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          {fileError && <p className="text-center text-[13px] text-b-warn-cta">{L(UI.badFile, locale)}</p>}
           {mode === "learner" && save !== "idle" && (
             <p className="text-center text-[13px] text-b-text-2">{L(save === "saving" ? UI.saving : UI.saved, locale)}</p>
           )}
