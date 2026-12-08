@@ -59,13 +59,26 @@ interface Payload {
   at: string;
 }
 
-type Tab = "progress" | "lessons" | "learners" | "objectives";
+type Tab = "progress" | "lessons" | "learners" | "objectives" | "ktp";
 const TABS: { id: Tab; label: string }[] = [
   { id: "progress", label: "Прогресс" },
   { id: "lessons", label: "Уроки" },
   { id: "learners", label: "Ученики и вход" },
   { id: "objectives", label: "Цели обучения" },
+  { id: "ktp", label: "Соответствие КТП" },
 ];
+
+export interface KtpView {
+  grade: number;
+  ktp: [number, number];
+  date: string;
+  label: string;
+  expected: string[];
+  lessons: { id: string; title: string; date: string; kind: string }[];
+  evidence: Record<string, { tasks: number; scratch: number }>;
+  missing: string[];
+  dateMatches: boolean;
+}
 const KIND: Record<string, string> = { scratch: "Scratch", choice: "Вопрос", order: "Порядок", match: "Пары", learn: "Объяснение" };
 const POLL_MS = 15_000;
 
@@ -98,7 +111,7 @@ function Button({ children, tone = "plain", ...rest }: React.ButtonHTMLAttribute
 
 /* ================================================================== room */
 
-export function PrimaryRoom({ classes, isAdmin, hasOther }: { classes: ClassOption[]; isAdmin: boolean; hasOther: boolean }) {
+export function PrimaryRoom({ classes, isAdmin, hasOther, ktp }: { classes: ClassOption[]; isAdmin: boolean; hasOther: boolean; ktp: KtpView[] }) {
   const router = useRouter();
   const search = useSearchParams();
   const asked = search.get("class");
@@ -174,7 +187,7 @@ export function PrimaryRoom({ classes, isAdmin, hasOther }: { classes: ClassOpti
             onCancel={classes.length ? () => setCreating(false) : undefined}
           />
         ) : (
-          <ClassView key={current.classId} cls={current} tab={tab} onTab={(t) => go({ tab: t })} />
+          <ClassView key={current.classId} cls={current} tab={tab} onTab={(t) => go({ tab: t })} ktp={ktp.filter((r) => r.grade === current.grade)} />
         )}
       </main>
     </div>
@@ -258,7 +271,7 @@ function CreateClass({ onCreated, onCancel }: { onCreated: (classId: string) => 
 
 /* ============================================================ class view */
 
-function ClassView({ cls, tab, onTab }: { cls: ClassOption; tab: Tab; onTab: (t: Tab) => void }) {
+function ClassView({ cls, tab, onTab, ktp }: { cls: ClassOption; tab: Tab; onTab: (t: Tab) => void; ktp: KtpView[] }) {
   const search = useSearchParams();
   const router = useRouter();
   const [data, setData] = useState<Payload | null>(null);
@@ -345,6 +358,7 @@ function ClassView({ cls, tab, onTab }: { cls: ClassOption; tab: Tab; onTab: (t:
       {tab === "lessons" && <Lessons classId={cls.classId} data={data} onChanged={refresh} />}
       {tab === "learners" && <Learners classId={cls.classId} className={cls.name} data={data} onChanged={refresh} onLearner={openLearner} />}
       {tab === "objectives" && <Objectives data={data} />}
+      {tab === "ktp" && <KtpCoverage rows={ktp} grade={cls.grade} />}
 
       {learner && (
         <LearnerPanel
@@ -792,6 +806,67 @@ function Objectives({ data }: { data: Payload }) {
           </Fragment>
         ))}
       </dl>
+    </section>
+  );
+}
+
+/* ================================================================== KTP */
+
+function KtpCoverage({ rows, grade }: { rows: KtpView[]; grade: number }) {
+  const covered = rows.filter((r) => r.missing.length === 0 && r.lessons.length > 0).length;
+  const dates = rows.filter((r) => r.dateMatches).length;
+  return (
+    <section className="mt-5">
+      <p className="max-w-4xl text-[14px] leading-[20px] text-b-text-2">
+        Строки КТП школы на 3 четверть ({grade} класс) и что в курсе им отвечает: урок, дата, цели обучения и сколько заданий их проверяют.
+        Вместо СОР и СОЧ — тренировки и пробные тесты без оценок.
+      </p>
+      <p className="mt-3 text-[15px] font-semibold">
+        Покрыто строк: {covered}/{rows.length} · даты совпадают: {dates}/{rows.length}
+      </p>
+      <div className="mt-3 overflow-x-auto rounded-2xl border border-b-border">
+        <table className="w-full border-collapse text-[14px]">
+          <thead>
+            <tr className="text-left text-b-text-2">
+              <th className="px-3 py-2 font-medium">Уроки КТП</th>
+              <th className="px-3 py-2 font-medium">Дата КТП</th>
+              <th className="px-3 py-2 font-medium">В КТП</th>
+              <th className="px-3 py-2 font-medium">Урок в курсе</th>
+              <th className="px-3 py-2 font-medium">ЦО → заданий (из них Scratch)</th>
+              <th className="px-3 py-2 font-medium" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.ktp.join("-")} className="border-t border-b-border align-top">
+                <td className="px-3 py-2 tabular-nums">
+                  {r.ktp[0]}–{r.ktp[1]}
+                </td>
+                <td className="px-3 py-2 whitespace-nowrap tabular-nums">{r.date.split("-").reverse().join(".")}</td>
+                <td className="px-3 py-2 text-b-text-2">{r.label || "—"}</td>
+                <td className="px-3 py-2">
+                  {r.lessons.map((l) => (
+                    <Link key={l.id} href={`/primary/${l.id}`} className="block text-b-blue underline">
+                      {l.kind === "mock" ? "Пробный тест: " : ""}
+                      {l.title}
+                    </Link>
+                  ))}
+                  {r.lessons.length === 0 && <span className="text-b-warn">нет урока</span>}
+                </td>
+                <td className="px-3 py-2 tabular-nums">
+                  {r.expected.map((code) => (
+                    <span key={code} className={`mr-3 inline-block whitespace-nowrap ${r.missing.includes(code) ? "text-b-warn" : ""}`}>
+                      {code} → {r.evidence[code]?.tasks ?? 0}
+                      {r.evidence[code]?.scratch ? ` (${r.evidence[code].scratch})` : ""}
+                    </span>
+                  ))}
+                </td>
+                <td className="px-3 py-2 whitespace-nowrap">{r.missing.length === 0 && r.lessons.length > 0 && r.dateMatches ? "✅" : "⚠️"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
