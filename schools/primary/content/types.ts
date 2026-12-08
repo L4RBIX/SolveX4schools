@@ -62,6 +62,8 @@ export interface ScratchTask extends TaskBase {
    * only as good as the wrong answers they have been shown to catch.
    */
   wrong?: { project: ProjectSpec; feedback: string }[];
+  /** Other names a sprite the child creates may have; see `GradingSpec.aliases`. */
+  aliases?: Record<string, string[]>;
   scenarios: Scenario[];
   checks: Check[];
 }

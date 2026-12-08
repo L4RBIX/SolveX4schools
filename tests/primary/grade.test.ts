@@ -3,6 +3,7 @@ import { grade, type GradingSpec } from "@schools/primary/grader/grade";
 import { loadVmModule } from "@schools/primary/grader/vm-module";
 import {
   move, project, repeat, sprite, whenFlag, say, sayFor, whenKey, changeX, forever, ifThen, keyPressed,
+  repeatUntil, touching, LIBRARY_COSTUMES as C,
 } from "@schools/primary/grader/build-project";
 
 const vm = loadVmModule();
@@ -117,6 +118,38 @@ describe("grade", () => {
     });
     expect(await grade(vm, penguin, spec)).toMatchObject({ passed: true });
     expect(await grade(vm, catTwice, spec)).toMatchObject({ passed: false });
+  });
+
+  it("grades a sprite named by an alias (or another case) as the canonical one", async () => {
+    const spec: GradingSpec = {
+      aliases: { Дракон: ["Айдаһар"] },
+      scenarios: [{ id: "run", steps: [{ op: "flag" }, { op: "frames", count: 40 }] }],
+      checks: [
+        { kind: "spriteExists", sprite: "Дракон", feedback: fb("name") },
+        { kind: "said", scenario: "run", sprite: "Дракон", text: "Ррр!", feedback: fb("said") },
+        { kind: "position", scenario: "run", sprite: "Дракон", x: { min: 40 }, feedback: fb("moved") },
+      ],
+    };
+    const named = (name: string) => json({ sprites: [sprite(name, {}, [[whenFlag(), move(50), sayFor("Ррр!", 1)]])] });
+    expect(await grade(vm, named("Айдаһар"), spec)).toMatchObject({ passed: true });
+    expect(await grade(vm, named("дракон"), spec)).toMatchObject({ passed: true });
+    expect(await grade(vm, named("Dragon"), spec)).toMatchObject({ passed: false, firstFailure: { ru: "name" } });
+  });
+
+  it("measures touching with the real costumes when the project carries no asset files", async () => {
+    // A project.json without its assets loads with the VM's "?" placeholder;
+    // touching must still use the cat's and the apple's own boxes.
+    const spec: GradingSpec = {
+      scenarios: [{ id: "run", steps: [{ op: "flag" }, { op: "frames", count: 300 }] }],
+      checks: [{ kind: "position", scenario: "run", sprite: "Кот", x: { min: 18, max: 26 }, feedback: fb("stops at the apple") }],
+    };
+    const walk = json({
+      sprites: [
+        sprite("Кот", { x: -180, costumes: [C.cat] }, [[whenFlag(), repeatUntil(touching("Яблоко"), [move(1)])]]),
+        sprite("Яблоко", { x: 100, costumes: [C.apple] }),
+      ],
+    });
+    expect(await grade(vm, walk, spec)).toMatchObject({ passed: true });
   });
 
   // 3.4.3.2 — "организовать управление спрайтом с клавиатуры"

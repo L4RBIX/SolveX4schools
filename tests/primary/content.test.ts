@@ -21,7 +21,10 @@ describe("primary content holds to the KTP", () => {
   for (const lesson of LESSONS) {
     describe(lesson.id, () => {
       it("names a lesson of its own grade and only KTP objectives", () => {
-        expect(lesson.id).toBe(`g${lesson.grade}-${lesson.ktp[0]}`);
+        // A СОР that shares its KTP row with a lesson ("СОР1. 3.3В Робототехника",
+        // "СОР2. Повторение") is its own entry, "g3-43-sor", next to "g3-43".
+        const base = `g${lesson.grade}-${lesson.ktp[0]}`;
+        expect([base, ...(lesson.kind === "sor" ? [`${base}-sor`] : [])]).toContain(lesson.id);
         for (const code of lesson.objectives) {
           expect(OBJECTIVES.has(code), code).toBe(true);
           expect(code.startsWith(`${lesson.grade}.`), code).toBe(true);
@@ -59,7 +62,7 @@ describe("primary content holds to the KTP", () => {
 describe("every Scratch task grades its own programs right", () => {
   for (const task of scratchTasks) {
     describe(task.id, () => {
-      const spec = { scenarios: task.scenarios, checks: task.checks };
+      const spec = { scenarios: task.scenarios, checks: task.checks, aliases: task.aliases };
 
       it("passes the reference", async () => {
         const r = await grade(vm, json(task.reference), spec);

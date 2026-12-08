@@ -62,6 +62,24 @@ interface CostumeLike {
   rotationCenterX: number;
   rotationCenterY: number;
   asset?: { data: Uint8Array };
+  /**
+   * Set by the VM when the costume's asset could not be loaded: it then wears
+   * the grey "?" default, and the original's id and centre are kept here.
+   */
+  broken?: Omit<CostumeLike, "broken" | "size">;
+}
+
+/**
+ * The costume the project actually asked for. A project.json graded without
+ * its asset files (every content test, and any project whose asset is
+ * missing) loads with the VM's "?" placeholder; its box would then be the
+ * placeholder's, the same for every sprite. When we know the original's size
+ * — a library or SolveX costume — the original is what we measure.
+ */
+function real(costume: CostumeLike | undefined): CostumeLike | undefined {
+  const b = costume?.broken;
+  if (!costume || !b?.assetId || !LIBRARY_SIZES[b.assetId]) return costume;
+  return { ...b, size: undefined };
 }
 
 interface RuntimeLike {
@@ -136,7 +154,7 @@ export class HeadlessRenderer {
 
   /** Axis-aligned bounds of a target's current costume, in stage coordinates. */
   boundsOf(target: TargetLike, at?: [number, number]): Box {
-    const costume = target.getCostumes()[target.currentCostume];
+    const costume = real(target.getCostumes()[target.currentCostume]);
     const { width, height } = costume ? this.sizeOf(costume) : FALLBACK_SIZE;
     const resolution = costume && costume.dataFormat !== "svg" ? costume.bitmapResolution ?? 1 : 1;
     const cx = (costume?.rotationCenterX ?? width / 2) / resolution;
@@ -257,7 +275,7 @@ export class HeadlessRenderer {
   getCurrentSkinSize(id: number): [number, number] {
     const target = this.targetFor(id);
     if (!target) return [0, 0];
-    const costume = target.getCostumes()[target.currentCostume];
+    const costume = real(target.getCostumes()[target.currentCostume]);
     const size = costume ? this.sizeOf(costume) : FALLBACK_SIZE;
     return [size.width, size.height];
   }
@@ -282,14 +300,14 @@ export class HeadlessRenderer {
     const target = this.targetFor(id);
     if (!target || !target.visible) return false;
     if (mask) {
-      const own = target.getCostumes()[target.currentCostume]?.assetId;
+      const own = real(target.getCostumes()[target.currentCostume])?.assetId;
       const ownColour = own ? SOLID.get(own) : undefined;
       if (!ownColour || !sameColour(ownColour, mask)) return false;
     }
     const mine = this.boundsOf(target);
     for (const other of this.runtime.targets) {
       if (other === target || other.isStage || !other.visible) continue;
-      const assetId = other.getCostumes()[other.currentCostume]?.assetId;
+      const assetId = real(other.getCostumes()[other.currentCostume])?.assetId;
       const colour = assetId ? SOLID.get(assetId) : undefined;
       if (colour && sameColour(colour, color) && this.boxesOverlap(mine, this.boundsOf(other))) return true;
     }

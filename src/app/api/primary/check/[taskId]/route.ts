@@ -57,7 +57,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ taskId:
     sb3 = new Uint8Array(await req.arrayBuffer());
     if (sb3.byteLength === 0 || sb3.byteLength > MAX_BYTES) return Response.json({ error: "too_large" }, { status: 413 });
 
-    const result = await gradeInWorker(sb3, { scenarios: task.scenarios, checks: task.checks });
+    const result = await gradeInWorker(sb3, { scenarios: task.scenarios, checks: task.checks, aliases: task.aliases });
     if (!result.ok) {
       opsLog("primary.grader_failed", { task_id: taskId, error: result.error, detail: result.detail.slice(0, 200) });
       // Not a judgement of the child's program, so not an attempt: nothing is recorded.

@@ -15,6 +15,13 @@ import type { Observation, Scenario } from "./types";
 export interface GradingSpec {
   scenarios: Scenario[];
   checks: Check[];
+  /**
+   * Other names a sprite the child creates may have: "name your hero Дракон"
+   * is answered with «Айдаһар» in the Kazakh editor. Checks and scenarios use
+   * the key; a sprite named any of its aliases (when none is named the key
+   * itself) is graded as if it had the key's name.
+   */
+  aliases?: Record<string, string[]>;
 }
 
 export type GradeResult =
@@ -56,16 +63,45 @@ export async function grade(mod: VmModule, project: Uint8Array | string, spec: G
   } catch (error) {
     return { ok: false, error: "unreadable_project", detail: String(error instanceof Error ? error.message : error) };
   }
-  const structure = analyse(json);
+  const found = analyse(json);
+  const rename = aliasMap(found.filter((s) => !s.isStage).map((s) => s.name), spec.aliases);
+  const actual = new Map([...rename].map(([from, to]) => [to, from]));
+  const structure = found.map((s) => (rename.has(s.name) ? { ...s, name: rename.get(s.name)! } : s));
 
   const runs = new Map<string, Observation>();
   for (const scenario of spec.scenarios) {
     // Every scenario gets a "start" mark, which `moved` measures from.
-    const withStart: Scenario = { ...scenario, steps: [{ op: "mark", label: "start" }, ...scenario.steps] };
-    runs.set(scenario.id, await runScenario(mod, project, withStart));
+    const steps = scenario.steps.map((st) => (st.op === "click" && actual.has(st.sprite) ? { ...st, sprite: actual.get(st.sprite)! } : st));
+    const withStart: Scenario = { ...scenario, steps: [{ op: "mark", label: "start" }, ...steps] };
+    runs.set(scenario.id, renamed(await runScenario(mod, project, withStart), rename));
   }
 
   const results = evaluateChecks(spec.checks, structure, runs);
   const failed = results.find((r) => !r.passed);
   return { ok: true, passed: !failed, results, firstFailure: failed?.feedback ?? null };
+}
+
+/** Actual sprite name → the name the checks use, for sprites named by an alias. */
+function aliasMap(names: string[], aliases: GradingSpec["aliases"]): Map<string, string> {
+  const map = new Map<string, string>();
+  const norm = (s: string) => s.trim().toLowerCase().replace(/ё/g, "е");
+  for (const [key, alts] of Object.entries(aliases ?? {})) {
+    if (names.includes(key)) continue;
+    const hit = names.find((n) => n !== key && [key, ...alts].map(norm).includes(norm(n)));
+    if (hit) map.set(hit, key);
+  }
+  return map;
+}
+
+function renamed(run: Observation, rename: Map<string, string>): Observation {
+  if (rename.size === 0) return run;
+  const name = (n: string) => rename.get(n) ?? n;
+  const snap = <T extends { sprites: { name: string }[] }>(s: T): T => ({ ...s, sprites: s.sprites.map((sp) => ({ ...sp, name: name(sp.name) })) });
+  return {
+    ...run,
+    final: snap(run.final),
+    snapshots: run.snapshots.map(snap),
+    says: run.says.map((s) => ({ ...s, sprite: name(s.sprite) })),
+    trace: Object.fromEntries(Object.entries(run.trace).map(([k, v]) => [name(k), v])),
+  };
 }

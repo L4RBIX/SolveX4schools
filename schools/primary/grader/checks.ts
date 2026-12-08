@@ -63,7 +63,20 @@ export type Check = Base &
         kind: "spriteExists";
         sprite: string;
       }
-    | { kind: "position"; scenario: string; sprite: string; x?: Range; y?: Range; at?: string }
+    | {
+        /**
+         * Where the sprite stands at the end (or at mark `at`), and optionally
+         * its size (%) and direction (Scratch degrees, -179..180, 90 = right).
+         */
+        kind: "position";
+        scenario: string;
+        sprite: string;
+        x?: Range;
+        y?: Range;
+        size?: Range;
+        direction?: Range;
+        at?: string;
+      }
     | {
         /** At some frame of the scenario, the sprite came within `radius` of the point. */
         kind: "reached";
@@ -215,7 +228,7 @@ function evaluate(check: Check, structure: SpriteStructure[], runs: Map<string, 
       const snap = check.at ? run.snapshots.find((s) => s.label === check.at) : run.final;
       if (!snap) throw new Error(`check refers to unknown mark "${check.at}"`);
       const s = spriteIn(snap, check.sprite);
-      return !!s && within(s.x, check.x) && within(s.y, check.y);
+      return !!s && within(s.x, check.x) && within(s.y, check.y) && within(s.size, check.size) && within(s.direction, check.direction);
     }
     case "reached": {
       const trace = run.trace[check.sprite] ?? [];
