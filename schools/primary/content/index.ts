@@ -41,6 +41,16 @@ import { g4_47 } from "./lessons/g4-47";
 import { g4_49 } from "./lessons/g4-49";
 import { g4_51 } from "./lessons/g4-51";
 import { g5_33 } from "./lessons/g5-33";
+import { g5_35 } from "./lessons/g5-35";
+import { g5_37 } from "./lessons/g5-37";
+import { g5_39 } from "./lessons/g5-39";
+import { g5_41 } from "./lessons/g5-41";
+import { g5_43_mock } from "./lessons/g5-43-mock";
+import { g5_43 } from "./lessons/g5-43";
+import { g5_45 } from "./lessons/g5-45";
+import { g5_47 } from "./lessons/g5-47";
+import { g5_49 } from "./lessons/g5-49";
+import { g5_51 } from "./lessons/g5-51";
 import type { Grade, PrimaryLesson, PrimaryTask } from "./types";
 
 /**
@@ -53,7 +63,7 @@ export const LESSONS: readonly PrimaryLesson[] = [
   g2_33, g2_35, g2_37, g2_39, g2_41, g2_43, g2_45, g2_47, g2_49, g2_51,
   g3_33, g3_35, g3_37, g3_39, g3_41, g3_43_mock, g3_43, g3_45, g3_47, g3_49_mock, g3_49, g3_51,
   g4_33, g4_35, g4_37, g4_39, g4_41_mock, g4_41, g4_43, g4_45, g4_47, g4_49, g4_51,
-  g5_33,
+  g5_33, g5_35, g5_37, g5_39, g5_41, g5_43_mock, g5_43, g5_45, g5_47, g5_49, g5_51,
 ];
 
 const byId = new Map(LESSONS.map((l) => [l.id, l]));

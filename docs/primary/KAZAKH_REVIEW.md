@@ -9,7 +9,7 @@ it.** This file says where the text lives and what to look for first.
 
 | What | Where | Size |
 | --- | --- | --- |
-| Lesson text: titles, prompts, answers, hints, Scratch feedback | `schools/primary/content/lessons/*.ts`, the second argument of `t("ru", "kk")` | ~1,090 strings in 34 lessons |
+| Lesson text: titles, prompts, answers, hints, Scratch feedback | `schools/primary/content/lessons/*.ts`, the second argument of `t("ru", "kk")` | ~2050 strings in 53 lessons |
 | Lesson player buttons and messages | `src/components/primary/lesson-player.tsx`, the `UI` table | ~35 |
 | Lesson list page | `src/app/primary/page.tsx`, the `T` table | ~14 |
 | "Scratch is opening" line | `src/components/primary/scratch-frame.tsx` | 1 |
@@ -37,6 +37,16 @@ official Kazakh КТП where the school has it.
    | pen down | «қауырсынды түсіру» |
    | keys | «пробел», «нұсқары оңға / солға / жоғары / төмен» |
    | categories | «Қозғалыс», «Келбет», «Оқиғалар», «Басқару», «Сенсорлер», «Операторлар» |
+   | start sound / play until done | «[Мяу] дыбысын баста» / «[Мяу] дыбысын ақталғанша ойна» |
+   | change / set sound effect | «[лақтыру] әсерін 20ге өзерту» / «100ге [оң/сол қыздыру] әсерін беру» |
+   | clear sound effects | «дыбыс эффектерін жою» |
+
+   **The sound labels are broken in the editor itself.** Pitch is «лақтыру»
+   ("throwing"), pan is «оң/сол қыздыру» ("heating left/right"), and "change"
+   is misspelt «өзерту». Grade 5 lessons g5-39, g5-43-mock and g5-51 quote
+   them as they are, because that is what the child sees in the palette.
+   The real fix belongs in the editor locale; once it is fixed, update those
+   three lessons in the same change.
 
    If the reviewer finds an editor label wrong, fix it upstream in
    scratch-l10n or in our editor fork. Don't change it only in the lessons, or
