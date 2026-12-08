@@ -11,6 +11,7 @@ import { BlocksCode } from "./blocks-code";
 import { ScratchFrame, type ScratchFrameHandle } from "./scratch-frame";
 import { L, PictureView, ReadAloud, ShowMe, type Locale } from "./visuals";
 import { rememberLocale } from "./locale-switch";
+import { markSynced, readBackup, writeBackup } from "./project-backup";
 
 /**
  * One primary lesson: a row of tasks, one on screen at a time.
@@ -73,6 +74,9 @@ const UI = {
   download: { ru: "💾 Сохранить на компьютер", kk: "💾 Компьютерге сақтау" },
   upload: { ru: "📂 Открыть с компьютера", kk: "📂 Компьютерден ашу" },
   badFile: { ru: "Это не проект Scratch. Выбери файл .sb3.", kk: "Бұл Scratch жобасы емес. .sb3 файлын таңда." },
+  offlineSaved: { ru: "Нет интернета — работа сохранена на этом компьютере", kk: "Интернет жоқ — жұмыс осы компьютерде сақталды" },
+  hideTask: { ru: "Скрыть", kk: "Жасыру" },
+  showTask: { ru: "Показать задание", kk: "Тапсырманы көрсету" },
 } satisfies Record<string, Localized>;
 
 interface Props {
@@ -88,9 +92,11 @@ interface Props {
   mode: "learner" | "preview";
   initialLocale: Locale;
   backHref: string;
+  /** Opaque per-learner key for the offline copy of projects; null in preview. */
+  backupScope: string | null;
 }
 
-export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore, revisit, objectiveNames, mode, initialLocale, backHref }: Props) {
+export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore, revisit, objectiveNames, mode, initialLocale, backHref, backupScope }: Props) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [passed, setPassed] = useState(() => new Set(passedBefore));
   const firstOpen = lesson.tasks.findIndex((t) => !passedBefore.includes(t.id));
@@ -192,7 +198,7 @@ export function LessonPlayer({ lesson, passed: passedBefore, tries: triesBefore,
             onOpen={setIndex}
           />
         ) : task.kind === "scratch" ? (
-          <ScratchTaskView key={task.id} task={task} mode={mode} passed={passed.has(task.id)} {...common} />
+          <ScratchTaskView key={task.id} task={task} mode={mode} passed={passed.has(task.id)} backupScope={backupScope} {...common} />
         ) : (
           <div className="h-full overflow-y-auto">
             <div className={`mx-auto px-5 py-10 ${young ? "max-w-3xl" : "max-w-2xl"}`}>
@@ -663,11 +669,19 @@ function ScratchTaskView({
   onTried,
   onNext,
   allDone,
-}: ViewProps & { task: PublicScratchTask; mode: "learner" | "preview"; passed: boolean }) {
+  backupScope,
+}: ViewProps & { task: PublicScratchTask; mode: "learner" | "preview"; passed: boolean; backupScope: string | null }) {
   const editor = useRef<ScratchFrameHandle>(null);
   const [ready, setReady] = useState(false);
   const [check, setCheck] = useState<CheckState>({ state: "idle" });
-  const [save, setSave] = useState<"idle" | "saving" | "saved">("idle");
+  const [save, setSave] = useState<"idle" | "saving" | "saved" | "offline">("idle");
+  /** The task column folds away on narrow monitors: the editor itself needs 1024 px. */
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    // Below 1272 px the column cannot fit beside a 1024 px editor: start folded (the child can open it).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time layout decision that needs the real window
+    if (window.innerWidth < 1272) setFolded(true);
+  }, []);
   /** The latest project bytes we know of, so a language switch (which reloads the editor) loses nothing. */
   const latest = useRef<ArrayBuffer | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -675,11 +689,41 @@ function ScratchTaskView({
   const initialProject = useCallback(async () => {
     if (latest.current) return latest.current;
     if (mode === "learner") {
-      const res = await fetch(`/api/primary/project/${encodeURIComponent(task.id)}`, { cache: "no-store" });
-      if (res.status === 200) return res.arrayBuffer();
+      const local = backupScope ? readBackup(backupScope, task.id) : null;
+      // Unsynced work from a dropped connection is newer than anything the server has.
+      if (local?.dirty) {
+        setSave("offline");
+        return local.bytes;
+      }
+      try {
+        const res = await fetch(`/api/primary/project/${encodeURIComponent(task.id)}`, { cache: "no-store" });
+        if (res.status === 200) return res.arrayBuffer();
+        if (res.status === 204) return new TextEncoder().encode(task.starterJson).buffer as ArrayBuffer;
+      } catch {
+        /* offline: fall through to the copy */
+      }
+      if (local) return local.bytes;
     }
     return new TextEncoder().encode(task.starterJson).buffer as ArrayBuffer;
-  }, [mode, task.id, task.starterJson]);
+  }, [mode, task.id, task.starterJson, backupScope]);
+
+  const sync = useCallback(
+    async (bytes: ArrayBuffer) => {
+      const res = await fetch(`/api/primary/project/${encodeURIComponent(task.id)}`, {
+        method: "PUT",
+        headers: { "content-type": "application/x.scratch.sb3" },
+        body: bytes,
+      }).catch(() => null);
+      if (res?.ok) {
+        if (backupScope) markSynced(backupScope, task.id);
+        setSave("saved");
+        return true;
+      }
+      setSave(backupScope ? "offline" : "idle");
+      return false;
+    },
+    [task.id, backupScope],
+  );
 
   const persist = useCallback(async () => {
     if (!editor.current) return;
@@ -687,13 +731,24 @@ function ScratchTaskView({
     latest.current = bytes;
     if (mode !== "learner") return;
     setSave("saving");
-    const res = await fetch(`/api/primary/project/${encodeURIComponent(task.id)}`, {
-      method: "PUT",
-      headers: { "content-type": "application/x.scratch.sb3" },
-      body: bytes,
-    }).catch(() => null);
-    setSave(res?.ok ? "saved" : "idle");
-  }, [mode, task.id]);
+    if (backupScope) writeBackup(backupScope, task.id, bytes, true);
+    await sync(bytes);
+  }, [mode, task.id, backupScope, sync]);
+
+  /* While a copy is unsynced: retry every 10 s and as soon as the browser is back online. */
+  useEffect(() => {
+    if (save !== "offline" || !backupScope) return;
+    const retry = () => {
+      const local = readBackup(backupScope, task.id);
+      if (local?.dirty) void sync(local.bytes);
+    };
+    const timer = window.setInterval(retry, 10_000);
+    window.addEventListener("online", retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", retry);
+    };
+  }, [save, backupScope, task.id, sync]);
 
   const onChanged = useCallback(() => {
     if (check.state === "done") setCheck({ state: "idle" });
@@ -753,15 +808,58 @@ function ScratchTaskView({
     if (result.state === "done" && result.verdict.passed) onPassed();
   };
 
+  if (folded) {
+    return (
+      <div className="flex h-full min-h-0">
+        <aside className="flex w-14 shrink-0 flex-col items-center gap-3 border-r border-b-border py-3">
+          <button
+            type="button"
+            onClick={() => setFolded(false)}
+            aria-label={L(UI.showTask, locale)}
+            title={L(UI.showTask, locale)}
+            className="flex size-11 items-center justify-center rounded-full bg-b-fg/8 text-[20px] hover:bg-b-fg/15"
+          >
+            📋
+          </button>
+          <button
+            type="button"
+            disabled={!ready || check.state === "checking"}
+            onClick={() => {
+              setFolded(false);
+              void submit();
+            }}
+            aria-label={L(UI.check, locale)}
+            title={L(UI.check, locale)}
+            className="flex size-11 items-center justify-center rounded-full bg-b-green text-[20px] text-b-on-fill disabled:opacity-40"
+          >
+            ✓
+          </button>
+        </aside>
+        <ScratchFrame ref={editor} locale={locale} initialProject={initialProject} onChanged={onChanged} onReady={() => setReady(true)} className="min-w-0 flex-1" />
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0">
-      <aside className={`flex shrink-0 flex-col gap-5 overflow-y-auto border-r border-b-border p-5 ${young ? "w-[380px]" : "w-[340px]"}`}>
+      <aside
+        className="flex shrink-0 flex-col gap-5 overflow-y-auto border-r border-b-border p-5 max-[1300px]:gap-4 max-[1300px]:p-4"
+        /* Scratch's editor will not draw below 1024 px, so the column gives way first: full width on a wide
+           screen, down to 240 px on a 1280 school monitor, and on anything narrower it folds (button above). */
+        style={{ width: `clamp(240px, calc(100vw - 1032px), ${young ? 380 : 340}px)` }}
+      >
+        <div className="-mt-1 -mb-2 flex justify-end">
+          <button type="button" onClick={() => setFolded(true)} className="text-[13px] font-medium text-b-text-2 hover:text-b-fg">
+            {L(UI.hideTask, locale)} ◀
+          </button>
+        </div>
         <TaskHeader task={task} locale={locale} young={young} compact />
         {passed && check.state === "idle" && (
           <p className="text-[15px] font-medium text-b-green">✓ {L(UI.passed, locale)}</p>
         )}
         <Feedback check={check} locale={locale} />
-        <div className="mt-auto flex flex-col gap-3">
+        {/* Sticky: on a 720 px monitor the task text pushes the column past the fold, and Check must stay in reach. */}
+        <div className="sticky bottom-0 -mx-5 mt-auto flex flex-col gap-3 bg-b-bg px-5 pt-3 pb-1 max-[1300px]:-mx-4 max-[1300px]:px-4">
           <CheckOrNext
             check={check}
             canCheck={ready}
@@ -790,7 +888,9 @@ function ScratchTaskView({
           </div>
           {fileError && <p className="text-center text-[13px] text-b-warn-cta">{L(UI.badFile, locale)}</p>}
           {mode === "learner" && save !== "idle" && (
-            <p className="text-center text-[13px] text-b-text-2">{L(save === "saving" ? UI.saving : UI.saved, locale)}</p>
+            <p role="status" className={`text-center text-[13px] ${save === "offline" ? "font-medium text-b-warn" : "text-b-text-2"}`}>
+              {L(save === "saving" ? UI.saving : save === "offline" ? UI.offlineSaved : UI.saved, locale)}
+            </p>
           )}
         </div>
       </aside>

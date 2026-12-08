@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PICTURES, PICTURE_CODE_LENGTH, PICTURE_NAMES } from "@schools/primary/pictures";
 import { ReadAloud } from "./visuals";
+import { forgetSynced } from "./project-backup";
 
 /**
  * Sign-in for primary learners: by card (QR) and by the class door
@@ -293,7 +294,7 @@ export function DoorSignIn({ door, className, learners, locale }: { door: string
 /* -------------------------------------------------------------- sign out */
 
 /** "Выйти" for a primary learner: back to the class door, ready for the next child. */
-export function SignOutButton({ locale, next }: { locale: Locale; next: string }) {
+export function SignOutButton({ locale, next, backupScope }: { locale: Locale; next: string; backupScope?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -301,6 +302,7 @@ export function SignOutButton({ locale, next }: { locale: Locale; next: string }
       disabled={busy}
       onClick={async () => {
         setBusy(true);
+        if (backupScope) forgetSynced(backupScope);
         try {
           await fetch("/api/auth/logout", { method: "POST" });
         } finally {

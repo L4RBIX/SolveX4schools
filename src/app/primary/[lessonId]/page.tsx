@@ -9,6 +9,7 @@ import { toPublicLesson } from "@schools/primary/content/public";
 import { primaryLocale } from "@schools/primary/locale";
 import { progressForLearner } from "@schools/primary/store";
 import { LessonPlayer } from "@/components/primary/lesson-player";
+import { backupScopeFor } from "@schools/primary/backup-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,7 @@ export default async function PrimaryLessonPage({
       mode={viewer.mode}
       initialLocale={await primaryLocale((await searchParams).lang)}
       backHref={viewer.mode === "preview" ? `/primary?grade=${lesson.grade}` : "/primary"}
+      backupScope={viewer.mode === "learner" ? backupScopeFor(viewer.user.userId) : null}
     />
   );
 }
