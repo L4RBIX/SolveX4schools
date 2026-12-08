@@ -8,6 +8,8 @@ import type { Grade, Localized, PrimaryLesson } from "@schools/primary/content/t
 import { primaryLocale } from "@schools/primary/locale";
 import { isLessonOpen, lessonStates, progressForLearner } from "@schools/primary/store";
 import { LocaleSwitch } from "@/components/primary/locale-switch";
+import { SignOutButton } from "@/components/primary/sign-in";
+import { doorOf } from "@schools/primary/roster";
 
 export const metadata: Metadata = { title: "Информатика · начальная школа" };
 export const dynamic = "force-dynamic";
@@ -56,10 +58,13 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
 
   let done = new Map<string, { passed: boolean; tries: number }>();
   let states = new Map<string, boolean>();
+  let signOutTo = "/";
   if (viewer.mode === "learner") {
     const { sql } = await getStoreHandle();
     done = await progressForLearner(sql, viewer.user.userId);
     states = await lessonStates(sql, viewer.placement.schoolId, viewer.placement.classId);
+    const door = await doorOf(sql, viewer.placement.schoolId, viewer.placement.classId);
+    if (door) signOutTo = `/class/${door}`;
   }
   const isDone = (taskId: string) => !!done.get(taskId)?.passed;
   const finished = lessons.filter((l) => l.tasks.every((t) => isDone(t.id))).length;
@@ -77,7 +82,10 @@ export default async function PrimaryHome({ searchParams }: { searchParams: Prom
               {L(T.title)}
             </h1>
           </div>
-          <LocaleSwitch locale={locale} />
+          <div className="flex flex-col items-end gap-2">
+            <LocaleSwitch locale={locale} />
+            {viewer.mode === "learner" && <SignOutButton locale={locale} next={signOutTo} />}
+          </div>
         </div>
 
         {grades.length > 1 && (

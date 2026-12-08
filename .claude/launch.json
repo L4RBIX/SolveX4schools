@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "s4s-scratch", "runtimeExecutable": "npx", "runtimeArgs": ["next", "dev", "-p", "3210"], "port": 3210 },
+    { "name": "s4s-demo", "runtimeExecutable": "npm", "runtimeArgs": ["run", "demo:dev"], "port": 3211 }
+  ]
+}

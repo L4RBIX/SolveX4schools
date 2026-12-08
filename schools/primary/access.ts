@@ -52,3 +52,13 @@ export async function canOpenNow(viewer: PrimaryViewer, lesson: PrimaryLesson): 
   const { sql } = await getStoreHandle();
   return isLessonOpen(lesson, await lessonStates(sql, viewer.placement.schoolId, viewer.placement.classId));
 }
+
+/**
+ * Where a signed-in user's home is. A primary learner's is /primary: the
+ * grade-9 home is not theirs, and a six-year-old who lands on it is lost.
+ */
+export async function homePathFor(user: SessionUser): Promise<string> {
+  if (user.role !== "student") return "/teacher";
+  const { sql } = await getStoreHandle();
+  return (await placementForLearner(sql, user.userId)) ? "/primary" : "/home";
+}

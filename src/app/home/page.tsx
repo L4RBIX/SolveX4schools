@@ -1,6 +1,8 @@
 import { MONTHS } from "@schools/curriculum/months";
 import { monthOutlines } from "@schools/curriculum/public";
+import { redirect } from "next/navigation";
 import { requirePageSession } from "@schools/auth/page-guard";
+import { homePathFor } from "@schools/primary/access";
 import { knownSubjectId } from "@schools/learning/identity";
 import { unlockStateForSubject } from "@schools/learning/access";
 import { FIRST_MONTH_INDEX } from "@schools/policies/unlock";
@@ -43,6 +45,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function StudentHome() {
   const user = await requirePageSession();
+  if (user && user.role === "student" && (await homePathFor(user)) === "/primary") redirect("/primary");
   const subjectId = await knownSubjectId();
 
   const unlockedThrough = subjectId
