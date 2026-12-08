@@ -58,6 +58,13 @@ export interface ScratchTask extends TaskBase {
    */
   reference: ProjectSpec;
   /**
+   * Other correct solutions — a different loop count, another block that
+   * does the same job, the steps in another valid order. Graded in CI like
+   * the reference: the checks test behaviour, and these prove they do not
+   * quietly demand one particular program.
+   */
+  also?: ProjectSpec[];
+  /**
    * Programs that must FAIL, and the feedback they must get. The checks are
    * only as good as the wrong answers they have been shown to catch.
    */

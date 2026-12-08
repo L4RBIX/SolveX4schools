@@ -113,6 +113,13 @@ describe("every Scratch task grades its own programs right", () => {
         expect(r).toMatchObject({ ok: true, passed: true });
       });
 
+      for (const [i, other] of (task.also ?? []).entries()) {
+        it(`passes alternative solution #${i + 1}`, async () => {
+          const r = await grade(vm, json(other), spec);
+          expect(r.ok && r.firstFailure).toBe(null);
+        });
+      }
+
       it("does not pass the starter", async () => {
         const r = await grade(vm, json(task.starter), spec);
         expect(r).toMatchObject({ ok: true, passed: false });

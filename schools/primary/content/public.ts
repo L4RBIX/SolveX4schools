@@ -8,7 +8,7 @@ import type { ChoiceTask, LearnTask, Localized, MatchTask, OrderTask, Picture, P
  * solutions, no checks. Scratch tasks carry their starter as project.json.
  */
 
-export type PublicScratchTask = Omit<ScratchTask, "starter" | "reference" | "wrong" | "scenarios" | "checks"> & {
+export type PublicScratchTask = Omit<ScratchTask, "starter" | "reference" | "also" | "wrong" | "scenarios" | "checks"> & {
   starterJson: string;
 };
 export type PublicChoiceTask = Omit<ChoiceTask, "correct">;
