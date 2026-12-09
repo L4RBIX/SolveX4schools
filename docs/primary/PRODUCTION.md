@@ -63,6 +63,30 @@ location / {
 - **Vercel.** Грейдеру нужны долгоживущий Node-процесс с worker-потоками и
   диск под PGlite. Плюс ~160 МБ статики упираются в лимиты размера деплоя.
 
+### 1a. Как это развёрнуто на solvex4schools.com (Vercel Hobby + Cloudflare Pages)
+
+Vercel Hobby принимает загрузку через CLI до 100 МБ, редактор весит ~160 МБ. Поэтому
+редактор и библиотека живут отдельно, на Cloudflare Pages (`solvex4schools-scratch.pages.dev`,
+тот же путь `/scratch/…`), а приложение знает их адрес из `NEXT_PUBLIC_SCRATCH_ORIGIN`
+(значение подставляется при сборке). Cloudflare сам отдаёт `solvex.js` в brotli
+(17 МБ → 5,4 МБ), так что nginx-рецепт выше для этого варианта не нужен.
+
+Порядок (собирается локально: файлов Scratch и грейдера нет в git):
+
+```bash
+node scripts/build-scratch-cdn.mjs
+npx wrangler pages deploy .data/scratch-cdn --project-name solvex4schools-scratch --branch main
+mv .env.local /tmp/env.local.bak   # иначе локальные значения попадут в сборку
+NEXT_PUBLIC_SCRATCH_ORIGIN=https://solvex4schools-scratch.pages.dev vercel build --prod
+rm -rf .vercel/output/static/scratch           # без этого > 100 МБ
+vercel deploy --prebuilt --prod --skip-domain  # отдельная ссылка, домен не трогает
+vercel curl /api/health --deployment <url>     # проверка; ссылка за SSO Vercel
+vercel promote <dpl_id> --scope l4rbix1s-projects
+```
+
+Откат: `vercel rollback` (или `vercel promote` на прошлый деплой). Миграции при откате
+остаются в базе; 0025–0028 только добавляют таблицы начальной школы.
+
 ## 2. Код ученика на сервере: безопасность и лимиты
 
 Проект Scratch проверяется на сервере, в виртуальной машине Scratch в
