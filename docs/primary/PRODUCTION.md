@@ -77,7 +77,9 @@ Vercel Hobby принимает загрузку через CLI до 100 МБ, �
 node scripts/build-scratch-cdn.mjs
 npx wrangler pages deploy .data/scratch-cdn --project-name solvex4schools-scratch --branch main
 mv .env.local /tmp/env.local.bak   # иначе локальные значения попадут в сборку
-NEXT_PUBLIC_SCRATCH_ORIGIN=https://solvex4schools-scratch.pages.dev vercel build --prod
+vercel pull --environment production --yes   # NEXT_PUBLIC_SCRATCH_ORIGIN прописан в Vercel (обычная, не sensitive)
+vercel build --prod
+grep -rl solvex4schools-scratch.pages.dev .vercel/output/static/_next | head -1   # адрес вшит; пусто — стоп
 rm -rf .vercel/output/static/scratch           # без этого > 100 МБ
 vercel deploy --prebuilt --prod --skip-domain  # отдельная ссылка, домен не трогает
 vercel curl /api/health --deployment <url>     # проверка; ссылка за SSO Vercel
