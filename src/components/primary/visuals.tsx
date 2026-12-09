@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { OWN_ART } from "@schools/primary/grader/own-art";
 import type { Localized, Picture } from "@schools/primary/content/types";
+import { scratchUrl } from "./scratch-origin";
 
 /**
  * What a child who does not read yet needs: pictures, and a voice.
  *
  * Pictures are SolveX's own art or Scratch library assets, all served from
- * /scratch/library beside the editor — nothing loads from another host. The
+ * the library beside the editor (`scratchUrl`) — no third-party host. The
  * voice is the browser's own speech synthesis: no recording to produce, no
  * service to call. A browser with no voice for the language shows no button
  * rather than reading Kazakh with a Russian voice.
@@ -18,8 +19,8 @@ export type Locale = "ru" | "kk";
 export const L = (text: Localized, locale: Locale) => (locale === "kk" && text.kk ? text.kk : text.ru);
 
 function src(picture: Picture): string | null {
-  if ("art" in picture) return `/scratch/library/${OWN_ART[picture.art].md5}.svg`;
-  if ("asset" in picture) return `/scratch/library/${picture.asset}`;
+  if ("art" in picture) return scratchUrl(`library/${OWN_ART[picture.art].md5}.svg`);
+  if ("asset" in picture) return scratchUrl(`library/${picture.asset}`);
   return null;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { scratchOrigin, scratchUrl } from "./scratch-origin";
 
 /**
  * The Scratch editor, in an iframe, behind a postMessage bridge.
@@ -14,7 +15,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
  *   → solvex:get  {requestId}          ← solvex:project {requestId, sb3, json}
  *                                      ← solvex:ready, solvex:changed, solvex:error
  *
- * Messages are accepted only from the frame's own window at this origin.
+ * Messages are accepted only from the frame's own window at the editor's
+ * origin — this site, or the static host in `NEXT_PUBLIC_SCRATCH_ORIGIN`.
  */
 
 export interface ScratchFrameHandle {
@@ -51,7 +53,7 @@ export const ScratchFrame = forwardRef<ScratchFrameHandle, Props>(function Scrat
   useEffect(() => {
     // The origin is only known in the browser; the editor refuses to run without it.
     setState("loading");
-    setSrc(`/scratch/index.html?locale=${locale}&parent=${encodeURIComponent(window.location.origin)}`);
+    setSrc(scratchUrl(`index.html?locale=${locale}&parent=${encodeURIComponent(window.location.origin)}`));
   }, [locale]);
 
   const request = (message: Record<string, unknown>, transfer: Transferable[] = []) => {
@@ -73,7 +75,7 @@ export const ScratchFrame = forwardRef<ScratchFrameHandle, Props>(function Scrat
           reject(e);
         },
       });
-      win.postMessage({ ...message, requestId }, window.location.origin, transfer);
+      win.postMessage({ ...message, requestId }, scratchOrigin(), transfer);
     });
   };
 
@@ -89,7 +91,7 @@ export const ScratchFrame = forwardRef<ScratchFrameHandle, Props>(function Scrat
 
   useEffect(() => {
     const onMessage = async (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
+      if (event.origin !== scratchOrigin() || event.source !== frame.current?.contentWindow) return;
       const data = event.data as { type?: string; requestId?: string; message?: string };
       if (!data || typeof data.type !== "string") return;
       if (data.type === "solvex:ready") {
@@ -125,7 +127,8 @@ export const ScratchFrame = forwardRef<ScratchFrameHandle, Props>(function Scrat
           src={src}
           title="Scratch"
           className="h-full w-full border-0"
-          allow="autoplay"
+          /* microphone: the sound tab records; a cross-origin frame gets it only if asked for */
+          allow="autoplay; microphone"
         />
       )}
       {state !== "ready" && (
