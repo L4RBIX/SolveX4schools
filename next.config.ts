@@ -46,7 +46,20 @@ const nextConfig: NextConfig = {
    * `next dev` and fails with ENOENT in every deployed build.
    */
   outputFileTracingIncludes: {
-    "/api/primary/check/[taskId]": ["./vendor/scratch/grader-worker.cjs", "./vendor/scratch/scratch-grader-vm.cjs"],
+    // Brackets escaped: the key is a picomatch glob, and a bare `[taskId]` is a
+    // character class that matches no route — this include was a no-op, and the
+    // grader shipped only because the tracer was copying the whole project.
+    "/api/primary/check/\\[taskId\\]": ["./vendor/scratch/grader-worker.cjs", "./vendor/scratch/scratch-grader-vm.cjs"],
+  },
+  /**
+   * The Scratch editor and its library (~160 MB) are static files for the
+   * browser; no server code reads them (the grader carries its own costume
+   * sizes, `costume-size.ts`). The tracer pulls them into every function
+   * anyway through `process.cwd()`, which put the shared Vercel function at
+   * 319 MB against a 250 MB limit.
+   */
+  outputFileTracingExcludes: {
+    "/**": ["./public/scratch/**/*"],
   },
   turbopack: {
     root: __dirname,

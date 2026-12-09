@@ -36,7 +36,11 @@ export class PgliteExecutor implements SqlExecutor {
          `mkdir` rejects it with a message that names neither this file nor the
          path — so the failure looks like a bundler bug rather than a
          configuration one. */
-      target = nodePath.resolve(process.cwd(), dataDir);
+      // `resolve` already starts from the working directory. Written without an
+      // explicit `process.cwd()`: next to a dynamic path that call makes the file
+      // tracer copy the whole project — the 160 MB Scratch library included —
+      // into every serverless function.
+      target = nodePath.resolve(dataDir);
       await mkdir(target, { recursive: true });
     }
 
